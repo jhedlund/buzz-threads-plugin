@@ -1,0 +1,311 @@
+// Live titles and their reply activity, one of each per relay session, read
+// by the page, its badge and the channel chip. Ported from buzz-app's
+// thread-title-store.ts and thread-activity-store.ts (threads branch).
+//
+// Titles: the relay's current read is the only authority. A live title
+// revision only marks its channel stale, and a debounced read of the stale
+// channels replaces their titles; NIP-AR orders revisions by `prev`, not by
+// time, so live events are never applied as-is. Reads: ceil(joined/100) when
+// the first reader subscribes and whenever the joined set changes, then one
+// per burst of title changes; a failed read retries with jittered backoff.
+//
+// Activity: each title gets one `#e` read when it appears; live replies keep
+// it current from then on, for the life of the session.
+import type { RelaySession } from "./host.ts";
+import {
+  activityKey,
+  noteReplies,
+  readActivity,
+  readTitles,
+  staleChannels,
+  type ThreadTitle,
+} from "./titles.ts";
+
+const TITLE_DEBOUNCE_MS = 300;
+const RETRY_BASE_MS = 5_000;
+const RETRY_CAP_MS = 5 * 60_000;
+export const retryDelay = (failures: number, random = Math.random) =>
+  Math.min(RETRY_BASE_MS * 2 ** (failures - 1), RETRY_CAP_MS) *
+  (0.5 + random());
+
+export type ThreadTitles = Readonly<{
+  /** By activityKey(channel, root); undefined until the first read settles. */
+  titles: ReadonlyMap<string, ThreadTitle> | undefined;
+  /** Some channel had more titles than one read returns. */
+  partial: boolean;
+  error?: string | undefined;
+}>;
+
+export type TitleStore = Readonly<{
+  snapshot(): ThreadTitles;
+  subscribe(listener: () => void): () => void;
+  get(channelId: string, rootId: string): ThreadTitle | undefined;
+  refresh(): void;
+  /** A write this client made, shown before the relay's echo is re-read. */
+  apply(channelId: string, rootId: string, title: ThreadTitle | undefined): void;
+}>;
+
+// Stores outlive any one page, so the plugin owns their lifetime: its
+// ctx.effect cleanup calls disposeStores() on disable, reload or teardown.
+let titleStores = new WeakMap<RelaySession, TitleStore>();
+let activityStores = new WeakMap<RelaySession, ActivityStore>();
+const disposers = new Set<() => void>();
+export function disposeStores() {
+  for (const dispose of [...disposers]) dispose();
+  disposers.clear();
+  titleStores = new WeakMap();
+  activityStores = new WeakMap();
+}
+
+export function titleStore(session: RelaySession): TitleStore {
+  let store = titleStores.get(session);
+  if (!store) titleStores.set(session, (store = createTitleStore(session)));
+  return store;
+}
+
+function createTitleStore(session: RelaySession): TitleStore {
+  const listeners = new Set<() => void>();
+  let state: ThreadTitles = { titles: undefined, partial: false };
+  const set = (next: Partial<ThreadTitles>) => {
+    state = { ...state, ...next };
+    for (const listener of [...listeners]) listener();
+  };
+  let channelKey: string | undefined;
+  let stopRun: (() => void) | undefined;
+  let stopList: (() => void) | undefined;
+
+  const start = (ids: readonly string[]) => {
+    stopRun?.();
+    const read = session.snapshotRead;
+    const joined = new Set(ids);
+    if (state.titles)
+      set({
+        titles: new Map([...state.titles].filter(([, t]) => joined.has(t.channel))),
+      });
+    if (!read || !ids.length) {
+      stopRun = undefined;
+      return set({ titles: new Map(), partial: false, error: undefined });
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    const stale = new Set<string>();
+    const failed = new Set<string>();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
+    let reading = false;
+    let partial = new Set<string>();
+    const run = (channels: readonly string[], first: boolean) => {
+      reading = true;
+      readTitles(read, channels, signal)
+        .then((found) => {
+          if (signal.aborted) return;
+          const titles = new Map(
+            first
+              ? []
+              : [...(state.titles ?? [])].filter(([, t]) => !channels.includes(t.channel)),
+          );
+          for (const t of found.titles) titles.set(activityKey(t.channel, t.root), t);
+          partial = new Set(first ? [] : [...partial].filter((c) => !channels.includes(c)));
+          if (found.partial) for (const c of channels) partial.add(c);
+          for (const c of channels) failed.delete(c);
+          if (!failed.size) failures = 0;
+          set({ titles, partial: partial.size > 0, error: undefined });
+        })
+        .catch((cause) => {
+          if (signal.aborted) return;
+          for (const c of channels) {
+            failed.add(c);
+            stale.delete(c);
+          }
+          failures += 1;
+          clearTimeout(retry);
+          retry = setTimeout(() => {
+            for (const c of failed) stale.add(c);
+            failed.clear();
+            flush();
+          }, retryDelay(failures));
+          set({
+            ...(!state.titles && { titles: new Map() }),
+            error: cause instanceof Error ? cause.message : String(cause),
+          });
+        })
+        .finally(() => {
+          reading = false;
+          if (!signal.aborted && stale.size) flush();
+        });
+    };
+    const flush = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      if (reading) return;
+      const channels = [...stale];
+      stale.clear();
+      if (channels.length) run(channels, false);
+    };
+    const stopFollow = session.artifacts.follow(ids, (events) => {
+      void staleChannels(events, joined).then((changed) => {
+        if (signal.aborted || !changed.size) return;
+        for (const channel of changed) if (!failed.has(channel)) stale.add(channel);
+        if (!stale.size || reading) return;
+        clearTimeout(timer);
+        timer = setTimeout(flush, TITLE_DEBOUNCE_MS);
+      });
+    });
+    run(ids, true);
+    stopRun = () => {
+      controller.abort();
+      clearTimeout(timer);
+      clearTimeout(retry);
+      stopFollow();
+    };
+  };
+
+  // Restarts when the joined set changes; a background list refresh with the
+  // same channels reads nothing.
+  const sync = () => {
+    const list = session.channels.list();
+    if (list.status === "error")
+      return set({
+        ...(!state.titles && { titles: new Map() }),
+        error: list.error || "Couldn't load your channels.",
+      });
+    if (list.status !== "ready" && !list.channels.length) return;
+    const ids = [...new Set(list.channels.map((c) => c.id))].sort();
+    const key = ids.join(",");
+    if (key === channelKey) return;
+    channelKey = key;
+    start(ids);
+  };
+  const open = () => {
+    if (!session.snapshotRead) return set({ titles: new Map() });
+    session.channels.ensureList();
+    stopList = session.channels.subscribeList(sync);
+    sync();
+  };
+  const close = () => {
+    stopList?.();
+    stopRun?.();
+    stopList = stopRun = channelKey = undefined;
+  };
+  disposers.add(() => {
+    listeners.clear();
+    close();
+  });
+
+  return {
+    snapshot: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      if (listeners.size === 1) open();
+      return () => {
+        if (!listeners.delete(listener) || listeners.size) return;
+        close();
+      };
+    },
+    get: (channelId, rootId) => state.titles?.get(activityKey(channelId, rootId)),
+    refresh() {
+      if (!listeners.size) return;
+      close();
+      open();
+    },
+    apply(channelId, rootId, title) {
+      const titles = new Map(state.titles);
+      const key = activityKey(channelId, rootId);
+      if (title) titles.set(key, title);
+      else titles.delete(key);
+      set({ titles });
+    },
+  };
+}
+
+export type ActivityStore = Readonly<{
+  /** Newest reply second by activityKey; titled threads with a known reply only. */
+  snapshot(): ReadonlyMap<string, number>;
+  subscribe(listener: () => void): () => void;
+  refresh(): void;
+}>;
+
+export function activityStore(session: RelaySession): ActivityStore {
+  let store = activityStores.get(session);
+  if (!store) activityStores.set(session, (store = createActivityStore(session)));
+  return store;
+}
+
+function createActivityStore(session: RelaySession): ActivityStore {
+  const titles = titleStore(session);
+  const listeners = new Set<() => void>();
+  const latest = new Map<string, number>();
+  const read = new Set<string>();
+  let snapshot: ReadonlyMap<string, number> = new Map();
+  let controller = new AbortController();
+  let started = false;
+  const publish = () => {
+    snapshot = new Map(latest);
+    for (const listener of [...listeners]) listener();
+  };
+  const onTitles = () => {
+    const current = titles.snapshot().titles;
+    if (!current) return;
+    let dropped = false;
+    for (const key of [...latest.keys()])
+      if (!current.has(key)) dropped = latest.delete(key) || dropped;
+    for (const key of [...read]) if (!current.has(key)) read.delete(key);
+    if (dropped) publish();
+    const fresh = [...current].filter(([key]) => !read.has(key));
+    if (!fresh.length) return;
+    for (const [key] of fresh) read.add(key);
+    readActivity(
+      (filters, options) => session.read(filters, options),
+      fresh.map(([, title]) => title),
+      controller.signal,
+    ).then(
+      (times) => {
+        const now = titles.snapshot().titles;
+        for (const [key, at] of times)
+          if (now?.has(key) && at > (latest.get(key) ?? 0)) latest.set(key, at);
+        publish();
+      },
+      () => {},
+    );
+  };
+  const start = () => {
+    started = true;
+    const stopTitles = titles.subscribe(onTitles);
+    // Replay too: a reply that arrived while disconnected comes back in the
+    // reconnect replay, and no new #e read would find it for a row already read.
+    const stopLive = session.subscribeLive(
+      ({ events }) => {
+        const current = titles.snapshot().titles;
+        if (!current?.size) return;
+        const channels = new Set([...current.values()].map((t) => t.channel));
+        if (noteReplies(events, channels, new Set(current.keys()), latest)) publish();
+      },
+      { replay: true },
+    );
+    disposers.add(() => {
+      controller.abort();
+      listeners.clear();
+      stopTitles();
+      stopLive();
+    });
+    onTitles();
+  };
+  return {
+    snapshot: () => snapshot,
+    subscribe(listener) {
+      listeners.add(listener);
+      if (!started) start();
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    refresh() {
+      controller.abort();
+      controller = new AbortController();
+      read.clear();
+      titles.refresh();
+      onTitles();
+    },
+  };
+}

@@ -1,0 +1,432 @@
+// Shared thread titles: NIP-AR artifacts (kind 45010) in the thread's channel,
+// on the convention Buzz 0.x, the `buzz` CLI and the buzz-app threads branch
+// use, so a title set by any of them shows here and the other way round:
+// - `type` = TITLE_TYPE; `d` = UUIDv5(TITLE_NAMESPACE, "<type>:<lowercase
+//   root hex>"), so a thread has at most one title.
+// - tags `h` = channel, `root` = thread root, `title`; `content` = the title.
+// - Clearing is a soft `delete`; setting a cleared title is a `restore`.
+// The relay orders revisions by `prev` and refuses a stale one with
+// `conflict:`, which is what makes a rename a compare-and-set.
+import type {
+  EventTemplate,
+  NostrEvent,
+  RelayWriter,
+  SnapshotRead,
+} from "./host.ts";
+
+export const ARTIFACT_KIND = 45010;
+export const TITLE_TYPE = "buzz.thread-title";
+export const TITLE_NAMESPACE = "2039f9bf-c754-483e-a7cf-56f1ec0e4abe";
+export const MAX_TITLE_BYTES = 512;
+/** Channels or roots named by one read; the relay caps artifact predicates at 256. */
+const BATCH = 100;
+/** The session reader's page cap. */
+const PAGE = 500;
+/** Stream and forum reply kinds; edits and diffs are not new activity. */
+export const REPLY_KINDS = [9, 40002, 45003];
+
+const encoder = new TextEncoder();
+const bytes = (text: string) => encoder.encode(text).length;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** RFC 4122 UUIDv5 of `name` in `namespace`. */
+export async function uuidv5(namespace: string, name: string) {
+  if (!UUID.test(namespace)) throw new Error("Invalid UUID namespace");
+  const ns = Uint8Array.from(
+    namespace.replace(/-/g, "").match(/../g) ?? [],
+    (h) => parseInt(h, 16),
+  );
+  const input = new Uint8Array([...ns, ...encoder.encode(name)]);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", input));
+  hash[6] = ((hash[6] ?? 0) & 0x0f) | 0x50;
+  hash[8] = ((hash[8] ?? 0) & 0x3f) | 0x80;
+  const hex = [...hash.slice(0, 16)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export const threadTitleId = (root: string) =>
+  uuidv5(TITLE_NAMESPACE, `${TITLE_TYPE}:${root.toLowerCase()}`);
+
+export const tag = (event: NostrEvent, name: string) =>
+  event.tags.find((t) => t[0] === name)?.[1];
+
+// A title is one line of plain text shown inside other people's rows: no
+// control or line-separator characters, and no bidi formatting characters,
+// which could reorder the row's text around it.
+const BREAKS = /[\p{Cc}\u2028\u2029]/gu;
+const BIDI = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
+
+/** One line: breaks and controls become spaces, bidi formatting goes, runs
+ * of whitespace collapse, and the ends are trimmed. */
+export function cleanTitle(title: string) {
+  return title
+    .replace(BIDI, "")
+    .replace(BREAKS, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Cleaned title, or undefined when blank (clearing is its own operation). */
+export function normalizeTitle(title: string) {
+  const cleaned = cleanTitle(title);
+  if (!cleaned) return undefined;
+  if (bytes(cleaned) > MAX_TITLE_BYTES)
+    throw new Error(`Titles can be at most ${MAX_TITLE_BYTES} bytes.`);
+  return cleaned;
+}
+
+/** A title as another client published it, made safe to show: cleaned, and
+ * cut to the byte limit at a code point boundary. */
+export function displayTitle(title: string) {
+  const cleaned = cleanTitle(title);
+  if (bytes(cleaned) <= MAX_TITLE_BYTES) return cleaned || undefined;
+  let out = "";
+  let used = 0;
+  for (const char of cleaned) {
+    used += bytes(char);
+    if (used > MAX_TITLE_BYTES) break;
+    out += char;
+  }
+  return out.trimEnd() || undefined;
+}
+
+export type ThreadTitle = Readonly<{
+  title: string;
+  channel: string;
+  root: string;
+  /** Current revision id: the next write's `prev`. */
+  revision: string;
+  updatedAt: number;
+}>;
+
+/** A live title, or undefined for other types, deletions or malformed events.
+ * Other writers aren't bound by normalizeTitle, so the title is made safe to
+ * show here, for every consumer. */
+export function parseTitle(event: NostrEvent): ThreadTitle | undefined {
+  const raw = tag(event, "title");
+  const channel = tag(event, "h");
+  const root = tag(event, "root");
+  const title = raw && displayTitle(raw);
+  if (
+    event.kind !== ARTIFACT_KIND ||
+    tag(event, "type") !== TITLE_TYPE ||
+    tag(event, "op") === "delete" ||
+    !title ||
+    !channel ||
+    !root
+  )
+    return undefined;
+  return {
+    title,
+    channel,
+    root: root.toLowerCase(),
+    revision: event.id,
+    updatedAt: event.created_at,
+  };
+}
+
+/** A title row with its newest activity: last reply or title revision. */
+export type Row = ThreadTitle & Readonly<{ activeAt: number }>;
+/** Activity is per channel and root, so a reply counts only in its channel. */
+export const activityKey = (channel: string, root: string) =>
+  `${channel} ${root.toLowerCase()}`;
+
+/** Channels a live title revision may have changed. Only a fresh current
+ * read says what changed; NIP-AR orders revisions by `prev`, not by time. */
+export async function staleChannels(
+  events: readonly NostrEvent[],
+  channels: ReadonlySet<string>,
+) {
+  const stale = new Set<string>();
+  for (const event of events) {
+    const root = tag(event, "root");
+    const channel = tag(event, "h");
+    if (
+      event.kind === ARTIFACT_KIND &&
+      tag(event, "type") === TITLE_TYPE &&
+      root &&
+      channel &&
+      channels.has(channel) &&
+      tag(event, "d") === (await threadTitleId(root))
+    )
+      stale.add(channel);
+  }
+  return stale;
+}
+
+/** Records reply times in place: a titled root (`titled`, keyed by
+ * activityKey) keeps its newest reply second in `latest`. Order-independent.
+ * Returns whether a titled row advanced. */
+export function noteReplies(
+  events: readonly NostrEvent[],
+  channels: ReadonlySet<string>,
+  titled: ReadonlySet<string>,
+  latest: Map<string, number>,
+) {
+  let advanced = false;
+  for (const event of events) {
+    const channel = tag(event, "h");
+    if (!REPLY_KINDS.includes(event.kind) || !channel || !channels.has(channel))
+      continue;
+    for (const [name, value] of event.tags) {
+      if (name !== "e" || !value) continue;
+      const key = activityKey(channel, value);
+      if (!titled.has(key) || event.created_at <= (latest.get(key) ?? 0))
+        continue;
+      latest.set(key, event.created_at);
+      advanced = true;
+    }
+  }
+  return advanced;
+}
+
+export type Head = Readonly<{
+  id: string;
+  deleted: boolean;
+  title?: string | undefined;
+}>;
+export type Plan =
+  | Readonly<{ op: "create" }>
+  | Readonly<{ op: "update" | "restore" | "delete"; prev: string }>
+  | Readonly<{ op: "unchanged" }>;
+
+/** What a write must do given the head; `desired` undefined clears. */
+export function planTitle(head: Head | undefined, desired?: string): Plan {
+  if (!head) return desired ? { op: "create" } : { op: "unchanged" };
+  if (desired === undefined)
+    return head.deleted ? { op: "unchanged" } : { op: "delete", prev: head.id };
+  if (head.deleted) return { op: "restore", prev: head.id };
+  return head.title === desired
+    ? { op: "unchanged" }
+    : { op: "update", prev: head.id };
+}
+
+/** The unsigned revision for `plan`, as Buzz 0.x's
+ * `build_thread_title_revision` builds it. */
+export async function titleRevision(
+  channel: string,
+  root: string,
+  plan: Exclude<Plan, { op: "unchanged" }>,
+  title?: string,
+  now = Date.now(),
+): Promise<EventTemplate> {
+  const lower = root.toLowerCase();
+  if (plan.op !== "delete" && !title)
+    throw new Error("A title is required for this operation");
+  const text = plan.op === "delete" ? "" : (title ?? "");
+  return {
+    kind: ARTIFACT_KIND,
+    created_at: Math.floor(now / 1000),
+    content: text,
+    tags: [
+      ["ar", "1"],
+      ["d", await threadTitleId(lower)],
+      ["h", channel],
+      ["type", TITLE_TYPE],
+      ["op", plan.op],
+      ["root", lower],
+      ...("prev" in plan ? [["prev", plan.prev]] : []),
+      ...(text ? [["title", text]] : []),
+    ],
+  };
+}
+
+/** Live titles in `channels`. A title counts only when its `d` is derived
+ * from its root and its channel is one asked for. */
+export async function readTitles(
+  read: SnapshotRead,
+  channels: readonly string[],
+  signal: AbortSignal,
+) {
+  const titles: ThreadTitle[] = [];
+  let partial = false;
+  for (let at = 0; at < channels.length; at += BATCH) {
+    const batch = channels.slice(at, at + BATCH);
+    const events = await read(
+      [
+        {
+          kinds: [ARTIFACT_KIND],
+          "#h": batch,
+          "#type": [TITLE_TYPE],
+          artifact: "current",
+          limit: PAGE,
+        },
+      ],
+      { signal },
+    );
+    partial ||= events.length >= PAGE;
+    for (const event of events) {
+      const title = parseTitle(event);
+      if (
+        title &&
+        batch.includes(title.channel) &&
+        tag(event, "d") === (await threadTitleId(title.root))
+      )
+        titles.push(title);
+    }
+  }
+  return { titles, partial };
+}
+
+/** Activity reads in flight at once. */
+const ACTIVITY_CONCURRENCY = 4;
+
+/** Newest reply per channel and root (see activityKey), read by `#e` on the
+ * roots in each channel, a few reads at a time. A root a full page left out
+ * is read again with the others it left out. Activity only refines the
+ * order: a failed read leaves those roots at their title time. */
+export async function readActivity(
+  read: (
+    filters: readonly Record<string, unknown>[],
+    options: { signal: AbortSignal },
+  ) => Promise<readonly NostrEvent[]>,
+  titles: readonly ThreadTitle[],
+  signal: AbortSignal,
+) {
+  const latest = new Map<string, number>();
+  const roots = new Map<string, string[]>();
+  for (const { channel, root } of titles)
+    roots.set(channel, [...(roots.get(channel) ?? []), root]);
+  const batches: [string, string[]][] = [];
+  for (const [channel, all] of roots)
+    for (let at = 0; at < all.length; at += BATCH)
+      batches.push([channel, all.slice(at, at + BATCH)]);
+  const next = async (): Promise<void> => {
+    const item = batches.shift();
+    if (!item) return;
+    const [channel, batch] = item;
+    try {
+      const replies = await read(
+        [{ kinds: REPLY_KINDS, "#e": batch, "#h": [channel], limit: PAGE }],
+        { signal },
+      );
+      noteReplies(
+        replies,
+        new Set([channel]),
+        new Set(batch.map((root) => activityKey(channel, root))),
+        latest,
+      );
+      // The limit is shared by the batch: a full page may have cut off every
+      // reply of a quieter root. Those are read again on their own; each full
+      // page names at least one root, so the batch shrinks.
+      if (replies.length >= PAGE) {
+        const unseen = batch.filter(
+          (root) => !latest.has(activityKey(channel, root)),
+        );
+        if (unseen.length && unseen.length < batch.length)
+          batches.push([channel, unseen]);
+      }
+    } catch (error) {
+      signal.throwIfAborted();
+      console.warn("Thread activity read failed", error);
+    }
+    return next();
+  };
+  await Promise.all(Array.from({ length: ACTIVITY_CONCURRENCY }, next));
+  return latest;
+}
+
+export class TitleConflict extends Error {
+  constructor() {
+    super(
+      "Someone else changed this thread's title. Refresh to see the current one.",
+    );
+  }
+}
+
+/** The relay's machine-readable refusal for a stale `prev` or a second
+ * `create`: both mean the head moved. */
+export const isConflict = (message: string) =>
+  /^conflict:|artifact head changed|artifact identity is taken/.test(message);
+
+const reason = (error: unknown) =>
+  (error as { reason?: unknown })?.reason?.toString() ??
+  (error instanceof Error ? error.message : String(error));
+
+/** The head by `d` in `channel`, including a deletion. Anything but exactly
+ * one revision of `d` decides nothing. */
+export async function readHead(
+  read: SnapshotRead,
+  channel: string,
+  d: string,
+  signal?: AbortSignal,
+) {
+  const events = await read(
+    [
+      {
+        kinds: [ARTIFACT_KIND],
+        "#h": [channel],
+        "#d": [d],
+        limit: 1,
+        consistency: "strong",
+      },
+    ],
+    { signal },
+  );
+  const [event] = events;
+  return events.length === 1 && event && tag(event, "d") === d
+    ? event
+    : undefined;
+}
+
+/** Signs and sends one revision. Throws TitleConflict when the relay says
+ * the head moved, and a plain error for anything else. */
+export async function deliver(
+  writer: RelayWriter,
+  template: EventTemplate,
+  signal: AbortSignal,
+) {
+  const signed = await writer.sign(template, signal);
+  try {
+    await writer.publish(signed, signal);
+  } catch (error) {
+    const message = reason(error);
+    if (/^duplicate:/.test(message)) return signed;
+    if (isConflict(message)) throw new TitleConflict();
+    throw new Error(message);
+  }
+  return signed;
+}
+
+/** Where a write goes and the live revision the writer last saw: undefined
+ * when the thread had no title. */
+export type TitleTarget = Readonly<{
+  channel: string;
+  root: string;
+  revision?: string | undefined;
+}>;
+
+/** Names (`desired`) or clears (undefined) a thread's title, provided its
+ * live head is still `expected.revision`. A lost race is a conflict, never
+ * retried. Resolves to the new live revision, or undefined once cleared. */
+export async function writeTitle(
+  read: SnapshotRead,
+  writer: RelayWriter,
+  expected: TitleTarget,
+  desired: string | undefined,
+  signal: AbortSignal,
+) {
+  const event = await readHead(
+    read,
+    expected.channel,
+    await threadTitleId(expected.root),
+    signal,
+  );
+  const head = event && {
+    id: event.id,
+    deleted: tag(event, "op") === "delete",
+    title: tag(event, "title"),
+  };
+  const live = head && !head.deleted ? head.id : undefined;
+  if (live !== expected.revision) throw new TitleConflict();
+  const plan = planTitle(head, desired);
+  if (plan.op === "unchanged") return live;
+  const signed = await deliver(
+    writer,
+    await titleRevision(expected.channel, expected.root, plan, desired),
+    signal,
+  );
+  return desired === undefined ? undefined : signed.id;
+}

@@ -1,0 +1,100 @@
+// Live per-thread signals, from session state that is already live: unread
+// from the session's thread activity (the source of the channel's own thread
+// dots), and working agents from agent activity (the source the channel's
+// working indicator reads). No relay reads.
+import type {
+  AgentActivitySnapshot,
+  LocalWork,
+  ThreadActivitySnapshot,
+} from "./host.ts";
+import { activityKey } from "./titles.ts";
+
+export type ThreadWork = Readonly<{
+  agents: readonly string[];
+  /** Earliest known start in ms; absent when only a relay turn shows it. */
+  startedAt?: number;
+}>;
+
+/** Unread replies per thread, by activityKey. Unknown or denied activity
+ * (`items: null`) counts as none. */
+export function unreadByThread(snapshots: Iterable<ThreadActivitySnapshot>) {
+  const unread = new Map<string, number>();
+  for (const snapshot of snapshots)
+    for (const item of snapshot.items ?? [])
+      if (item.unreadCount > 0)
+        unread.set(activityKey(item.channelId, item.rootId), item.unreadCount);
+  return unread;
+}
+
+/** A local work row's thread, as buzz-app's `localWorkRoot` reads it: a
+ * synthetic message outside a thread belongs to the channel. */
+const localRoot = (work: LocalWork) =>
+  work.syntheticMessage && !work.thread ? undefined : work.threadRootId;
+
+/** Agents working in each thread, by activityKey. Local work wins over the
+ * relay's view of the same agent in that channel, as the channel's own
+ * indicator rules; work with no thread root belongs to the channel. */
+export function workingByThread(snapshot: AgentActivitySnapshot) {
+  const work = new Map<string, { agents: Set<string>; startedAt?: number }>();
+  const add = (
+    channel: string,
+    root: string | undefined,
+    agent: string,
+    startedAt?: number,
+  ) => {
+    if (!root) return;
+    const key = activityKey(channel, root);
+    const entry = work.get(key) ?? { agents: new Set<string>() };
+    entry.agents.add(agent);
+    if (startedAt !== undefined)
+      entry.startedAt = Math.min(startedAt, entry.startedAt ?? startedAt);
+    work.set(key, entry);
+  };
+  const local = new Set<string>();
+  for (const row of snapshot.local ?? []) {
+    // Any local row for an agent in a channel decides its state there.
+    local.add(`${row.channelId} ${row.agent}`);
+    if (row.state === "waiting" || row.state === "working")
+      add(row.channelId, localRoot(row), row.agent, row.startedAt);
+  }
+  if (snapshot.status === "listening") {
+    for (const turn of snapshot.turns)
+      if (
+        turn.state === "working" &&
+        turn.channelId &&
+        !local.has(`${turn.channelId} ${turn.agent}`)
+      )
+        add(turn.channelId, turn.threadRootId, turn.agent);
+    for (const entry of snapshot.typing)
+      if (!local.has(`${entry.channelId} ${entry.agent}`))
+        add(entry.channelId, entry.threadRootId, entry.agent, entry.startedAt);
+  }
+  return new Map(
+    [...work].map(([key, { agents, startedAt }]): [string, ThreadWork] => [
+      key,
+      {
+        agents: [...agents].sort(),
+        ...(startedAt !== undefined && { startedAt }),
+      },
+    ]),
+  );
+}
+
+/** Elapsed working time as the channel's working indicator shows it. */
+export function workingDuration(startedAt: number, now: number) {
+  const seconds = Math.max(0, Math.floor((now - startedAt) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m ${seconds % 60}s`;
+}
+
+/** "3m ago" style time for a row, from seconds. */
+export function relativeTime(seconds: number, nowMs: number) {
+  const ago = Math.max(0, Math.floor(nowMs / 1000) - seconds);
+  if (ago < 60) return "just now";
+  if (ago < 3600) return `${Math.floor(ago / 60)}m ago`;
+  if (ago < 86400) return `${Math.floor(ago / 3600)}h ago`;
+  if (ago < 7 * 86400) return `${Math.floor(ago / 86400)}d ago`;
+  return new Date(seconds * 1000).toLocaleDateString();
+}

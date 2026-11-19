@@ -1,0 +1,256 @@
+// Pinned and done threads: personal triage flags kept in one record, in a
+// private system channel only the viewer is in, so they follow the account
+// across devices and nobody else can read them.
+// - Channel: labelled STORE_LABEL, found by the relay's NIP-CL label lookup
+//   and created on the first write (a device that only reads never creates
+//   one). Two devices can still each create one; every device then uses the
+//   oldest, as the lookup orders them, and ignores the rest.
+// - Record: one NIP-AR artifact of type MARKS_TYPE whose content is
+//   `{ version: 1, pins: {root: {channel, at}}, done: {root: {channel, at}} }`,
+//   `at` in milliseconds. Pins and done share one record so a change to both
+//   is one compare-and-set.
+// - A record this code can't read (another version, or not JSON) is never
+//   written over: the page shows it read-only.
+import type { ChannelSummary, NostrEvent, RelaySession } from "./host.ts";
+import {
+  ARTIFACT_KIND,
+  isConflict,
+  readHead,
+  tag,
+  uuidv5,
+} from "./titles.ts";
+
+export const STORE_LABEL = "jhedlund.threads";
+export const STORE_NAME = "Threads marks";
+export const MARKS_TYPE = "jhedlund.thread-marks";
+/** The relay requires a nonblank `title` on every artifact revision. */
+const MARKS_TITLE = "Thread marks";
+export const MARKS_VERSION = 1;
+/** Roots kept per kind; the oldest marks go first. */
+export const MAX_MARKS = 500;
+/** Attempts at one change when other devices keep moving the head. */
+export const WRITE_ATTEMPTS = 3;
+const ROOT = /^[0-9a-f]{64}$/;
+
+export type MarkKind = "pins" | "done";
+export type Mark = Readonly<{ channel: string; at: number }>;
+export type Marks = Readonly<{
+  pins: Readonly<Record<string, Mark>>;
+  done: Readonly<Record<string, Mark>>;
+}>;
+export const NO_MARKS: Marks = { pins: {}, done: {} };
+
+export type Parsed =
+  | Readonly<{ status: "ok"; marks: Marks }>
+  | Readonly<{ status: "unreadable"; reason: string }>;
+
+const time = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+function entries(value: unknown) {
+  const out: Record<string, Mark> = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  for (const [root, raw] of Object.entries(value)) {
+    const mark = raw as Partial<Mark> | null;
+    if (
+      ROOT.test(root) &&
+      mark &&
+      typeof mark.channel === "string" &&
+      mark.channel &&
+      time(mark.at)
+    )
+      out[root] = { channel: mark.channel, at: mark.at };
+  }
+  return out;
+}
+
+/** The record's marks. Malformed entries are dropped; a record of another
+ * version, or one that isn't a JSON object, is unreadable as a whole. */
+export function parseMarks(content: string | undefined): Parsed {
+  if (content === undefined) return { status: "ok", marks: NO_MARKS };
+  let value: unknown;
+  try {
+    value = JSON.parse(content);
+  } catch {
+    return { status: "unreadable", reason: "Saved thread marks aren't JSON." };
+  }
+  const record = value as { version?: unknown } | null;
+  if (!record || typeof record !== "object" || Array.isArray(record))
+    return { status: "unreadable", reason: "Saved thread marks aren't a record." };
+  if (record.version !== MARKS_VERSION)
+    return {
+      status: "unreadable",
+      reason: `Saved thread marks are version ${String(record.version)}; this plugin reads version ${MARKS_VERSION}. Update it to change them.`,
+    };
+  const { pins, done } = value as { pins?: unknown; done?: unknown };
+  return { status: "ok", marks: { pins: entries(pins), done: entries(done) } };
+}
+
+export const encodeMarks = (marks: Marks) =>
+  JSON.stringify({ version: MARKS_VERSION, pins: marks.pins, done: marks.done });
+
+export type MarkChange = Readonly<{
+  kind: MarkKind;
+  root: string;
+  channel: string;
+  on: boolean;
+  /** Milliseconds. */
+  at: number;
+}>;
+
+/** One root's mark set or removed, then the kind bounded to MAX_MARKS by
+ * dropping the oldest. A done mark's time is what activity is compared with,
+ * so marking it again moves it forward. */
+export function applyChange(marks: Marks, change: MarkChange): Marks {
+  const root = change.root.toLowerCase();
+  const kind = { ...marks[change.kind] };
+  if (change.on) kind[root] = { channel: change.channel, at: change.at };
+  else delete kind[root];
+  const kept = Object.entries(kind);
+  const bounded =
+    kept.length <= MAX_MARKS
+      ? kind
+      : Object.fromEntries(
+          kept.sort(([, a], [, b]) => b.at - a.at).slice(0, MAX_MARKS),
+        );
+  return { ...marks, [change.kind]: bounded };
+}
+
+/** Done only while nothing has happened since it was marked: activity in a
+ * later second than the mark reopens it. `activeAt` is in seconds. */
+export const isDone = (mark: Mark | undefined, activeAt: number) =>
+  !!mark && activeAt * 1000 <= mark.at;
+
+/** The page's three groups, each in the given order. Pinned wins over done
+ * for placement; unread replies also reopen a done thread (a view rule only,
+ * the saved mark is untouched). */
+export function partition<
+  R extends Readonly<{ root: string; activeAt: number }>,
+>(rows: readonly R[], marks: Marks, unread: (row: R) => number) {
+  const pinned: R[] = [];
+  const active: R[] = [];
+  const done: R[] = [];
+  for (const row of rows) {
+    if (marks.pins[row.root]) pinned.push(row);
+    else if (!unread(row) && isDone(marks.done[row.root], row.activeAt))
+      done.push(row);
+    else active.push(row);
+  }
+  return { pinned, active, done };
+}
+
+/** The store channel: the oldest live system channel the viewer created with
+ * STORE_LABEL. The lookup returns oldest first and checks the creator. */
+export function selectStore(
+  channels: readonly ChannelSummary[],
+  viewer: string,
+) {
+  return channels.find(
+    (c) =>
+      c.channelType === "system" &&
+      c.creator === viewer &&
+      !c.archived &&
+      !!c.labels?.includes(STORE_LABEL),
+  );
+}
+
+export type Saved = Readonly<{
+  /** Where the record lives; undefined until the first write creates it. */
+  channel?: string | undefined;
+  head?: NostrEvent | undefined;
+  parsed: Parsed;
+}>;
+
+type Session = Pick<
+  RelaySession,
+  "snapshotRead" | "configArtifactWriter" | "channels" | "channelCreation"
+>;
+
+/** Reads and writes the marks record for one session. */
+export function marksStore(session: Session, viewer: string) {
+  const read = session.snapshotRead;
+  const writer = session.configArtifactWriter;
+  const find = async (signal: AbortSignal) => {
+    const lookup = session.channels.findLabeled;
+    if (!lookup) throw new Error("This community can't store thread marks.");
+    const found = await lookup(
+      { creator: viewer, label: STORE_LABEL },
+      { consistency: "strong", signal },
+    );
+    return selectStore(found, viewer)?.id;
+  };
+  const headOf = async (channel: string, signal: AbortSignal) => {
+    if (!read) throw new Error("This community can't read thread marks.");
+    return readHead(read, channel, await uuidv5(channel, MARKS_TYPE), signal);
+  };
+  let channel: string | undefined;
+
+  async function load(signal: AbortSignal): Promise<Saved> {
+    channel ??= await find(signal);
+    if (!channel) return { parsed: { status: "ok", marks: NO_MARKS } };
+    const head = await headOf(channel, signal);
+    const live = head && tag(head, "op") !== "delete" ? head : undefined;
+    return { channel, head: live, parsed: parseMarks(live?.content) };
+  }
+
+  /** Applies `change` to the latest record and writes it with `prev`. When
+   * another device moved the head, reads again and re-applies, up to
+   * WRITE_ATTEMPTS times. Never writes over a record it can't read. */
+  async function write(change: MarkChange, signal: AbortSignal) {
+    if (!writer) throw new Error("This community can't save thread marks.");
+    channel ??= await find(signal);
+    if (!channel) {
+      await session.channelCreation.create({
+        name: STORE_NAME,
+        visibility: "private",
+        labels: [STORE_LABEL],
+        system: true,
+      });
+      channel = await find(signal);
+      if (!channel) throw new Error("The new thread-marks store isn't readable yet. Try again.");
+    }
+    const d = await uuidv5(channel, MARKS_TYPE);
+    for (let attempt = 1; ; attempt++) {
+      const head = await headOf(channel, signal);
+      const live = head && tag(head, "op") !== "delete" ? head : undefined;
+      const parsed = parseMarks(live?.content);
+      if (parsed.status !== "ok") throw new Error(parsed.reason);
+      const marks = applyChange(parsed.marks, change);
+      const signed = await writer.sign(
+        {
+          kind: ARTIFACT_KIND,
+          created_at: Math.floor(Date.now() / 1000),
+          content: encodeMarks(marks),
+          tags: [
+            ["ar", "1"],
+            ["d", d],
+            ["h", channel],
+            ["type", MARKS_TYPE],
+            ["title", MARKS_TITLE],
+            ["op", head ? (tag(head, "op") === "delete" ? "restore" : "update") : "create"],
+            ...(head ? [["prev", head.id]] : []),
+          ],
+        },
+        signal,
+      );
+      try {
+        await writer.publish(signed, signal);
+        return { channel, head: signed, parsed: { status: "ok", marks } } as Saved;
+      } catch (error) {
+        const message =
+          (error as { reason?: unknown })?.reason?.toString() ??
+          (error instanceof Error ? error.message : String(error));
+        if (/^duplicate:/.test(message))
+          return { channel, head: signed, parsed: { status: "ok", marks } } as Saved;
+        if (!isConflict(message) || attempt >= WRITE_ATTEMPTS)
+          throw new Error(
+            isConflict(message)
+              ? "Thread marks kept changing on another device. Try again."
+              : message,
+          );
+      }
+    }
+  }
+
+  return { load, write };
+}

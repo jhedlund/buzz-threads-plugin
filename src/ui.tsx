@@ -1,0 +1,163 @@
+// Shared hooks and icons. Icons are inline SVG in the host's icon style
+// (1.5px strokes, currentColor), since plugins can't import the design system.
+import type { RelayData, RelaySession } from "./host.ts";
+import { React } from "./react.ts";
+import { activityStore, titleStore } from "./stores.ts";
+import { workingByThread, unreadByThread, type ThreadWork } from "./signals.ts";
+
+export function useRelay(relay: RelayData) {
+  return React.useSyncExternalStore(relay.subscribe, relay.snapshot, relay.snapshot);
+}
+
+export function useTitles(session: RelaySession) {
+  const store = titleStore(session);
+  return React.useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
+}
+
+/** One thread's title; a row rerenders only when its own title changes. */
+export function useTitle(session: RelaySession, channelId: string, rootId: string) {
+  const store = titleStore(session);
+  const get = () => (rootId ? store.get(channelId, rootId) : undefined);
+  return React.useSyncExternalStore(store.subscribe, get, get);
+}
+
+export function useActivity(session: RelaySession) {
+  const store = activityStore(session);
+  return React.useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
+}
+
+export function useChannelNames(session: RelaySession) {
+  const subscribe = React.useCallback(
+    (listener: () => void) => {
+      session.channels.ensureList();
+      return session.channels.subscribeList(listener);
+    },
+    [session],
+  );
+  const list = React.useSyncExternalStore(
+    subscribe,
+    session.channels.list,
+    session.channels.list,
+  );
+  return React.useMemo(
+    () => new Map(list.channels.map((c) => [c.id, c.name || "Conversation"])),
+    [list.channels],
+  );
+}
+
+export type ThreadSignals = Readonly<{
+  unread: ReadonlyMap<string, number>;
+  working: ReadonlyMap<string, ThreadWork>;
+}>;
+const same = (a: ThreadSignals, b: ThreadSignals) =>
+  JSON.stringify([[...a.unread], [...a.working]]) ===
+  JSON.stringify([[...b.unread], [...b.working]]);
+
+/** Unread and working signals for these channels. The snapshot changes only
+ * when a signal does, so frequent agent-activity publishes rerender nothing. */
+export function useThreadSignals(session: RelaySession, channelIds: readonly string[]) {
+  const key = [...new Set(channelIds)].sort().join(",");
+  const store = React.useMemo(() => {
+    const ids = key ? key.split(",") : [];
+    let last: ThreadSignals | undefined;
+    const read = (): ThreadSignals => {
+      const next = {
+        unread: unreadByThread(ids.map((id) => session.unread.activity(id))),
+        working: workingByThread(session.agentActivity.snapshot()),
+      };
+      if (!last || !same(last, next)) last = next;
+      return last;
+    };
+    return {
+      read,
+      subscribe(listener: () => void) {
+        const stops = [
+          ...ids.map((id) => session.unread.subscribeActivity(id, listener)),
+          session.agentActivity.subscribe(listener),
+        ];
+        return () => {
+          for (const stop of stops) stop();
+        };
+      },
+    };
+  }, [session, key]);
+  return React.useSyncExternalStore(store.subscribe, store.read, store.read);
+}
+
+const svg = (paths: string[], filled = false) =>
+  function Icon(props: { size?: number }) {
+    const size = props.size ?? 16;
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill={filled ? "currentColor" : "none"}
+        stroke="currentColor"
+        strokeWidth={1.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        focusable="false"
+      >
+        {paths.map((d) => (
+          <path key={d} d={d} />
+        ))}
+      </svg>
+    );
+  };
+
+export const ThreadIcon = svg([
+  "M4 5h16v10H9l-5 4z",
+  "M8 9h8",
+  "M8 12h5",
+]);
+export const TagIcon = svg([
+  "M3 12V4h8l9 9-8 8z",
+  "M7.5 7.5h.01",
+]);
+export const PencilIcon = svg(["M4 20h4L19 9l-4-4L4 16z", "M13.5 6.5l4 4"]);
+export const PinIcon = svg(["M9 4h6l-1 6 4 4H6l4-4z", "M12 14v6"]);
+export const PinFilledIcon = svg(["M9 4h6l-1 6 4 4H6l4-4z", "M12 14v6"], true);
+export const CheckCircleIcon = svg(["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M8 12l3 3 5-6"]);
+export const CheckCircleFilledIcon = function Filled(props: { size?: number }) {
+  const size = props.size ?? 16;
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="9.5" fill="currentColor" />
+      <path d="M8 12l3 3 5-6" fill="none" stroke="var(--surface-default, #fff)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+};
+export const ChecksIcon = svg(["M2 13l4 4 8-9", "M10 15l2 2 8-9"]);
+export const RefreshIcon = svg(["M20 11a8 8 0 0 0-14-4.5L4 9", "M4 4v5h5", "M4 13a8 8 0 0 0 14 4.5l2-2.5", "M20 20v-5h-5"]);
+export const CaretRightIcon = svg(["M9 6l6 6-6 6"]);
+export const CaretDownIcon = svg(["M6 9l6 6 6-6"]);
+export const XIcon = svg(["M6 6l12 12", "M18 6L6 18"]);
+
+/** The animated dots the host shows for a working agent, approximated. */
+export function WorkingDots() {
+  return (
+    <span data-threads-dots="" aria-hidden="true">
+      <span />
+      <span />
+      <span />
+    </span>
+  );
+}
+
+/** Styles for the plugin's own markup, scoped under its root attribute: row
+ * actions that reveal on hover or keyboard focus, and the working dots. */
+export const SCOPED_CSS = `
+[data-jhedlund-threads] [data-reveal] { opacity: 0; }
+[data-jhedlund-threads] [data-row]:hover [data-reveal],
+[data-jhedlund-threads] [data-row]:has(:focus-visible) [data-reveal] { opacity: 1; }
+@media (hover: none) { [data-jhedlund-threads] [data-reveal] { opacity: 1; } }
+[data-jhedlund-threads] [data-row]:hover { background: var(--surface-hover, rgba(127,127,127,.08)); }
+[data-threads-dots] { display: inline-flex; gap: 2px; align-items: center; }
+[data-threads-dots] > span { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: jhedlund-threads-dot 1.2s infinite ease-in-out; }
+[data-threads-dots] > span:nth-child(2) { animation-delay: .15s; }
+[data-threads-dots] > span:nth-child(3) { animation-delay: .3s; }
+@keyframes jhedlund-threads-dot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { [data-threads-dots] > span { animation: none; opacity: .6; } }
+`;

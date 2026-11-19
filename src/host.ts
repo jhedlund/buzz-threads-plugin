@@ -1,0 +1,229 @@
+// The parts of the Buzz plugin API (v1) this plugin uses, declared here
+// because upstream's type-only `@buzz/author` package is generated inside a
+// buzz-app checkout and isn't published. Each shape follows
+// buzz-app `src/plugins/author.ts` and the files it re-exports; keep them in
+// step when the host changes. Runtime values all come from the injected ctx.
+import type * as ReactTypes from "react";
+
+export type NostrEvent = Readonly<{
+  id: string;
+  pubkey: string;
+  kind: number;
+  created_at: number;
+  content: string;
+  tags: readonly (readonly string[])[];
+  sig?: string;
+}>;
+export type EventTemplate = Readonly<{
+  kind: number;
+  created_at: number;
+  content: string;
+  tags: string[][];
+}>;
+export type ReadFilter = Readonly<Record<string, unknown>>;
+
+/** features/agents/agent-config-artifacts.ts `SnapshotRead`: the relay's own
+ * verified answer, never merged with live or local events. */
+export type SnapshotRead = (
+  filters: readonly ReadFilter[],
+  options: { signal?: AbortSignal | undefined },
+) => Promise<readonly NostrEvent[]>;
+
+/** features/relay/transport.ts `RelayWriter` (kind-45010 config artifacts). */
+export type RelayWriter = Readonly<{
+  sign(template: EventTemplate, signal: AbortSignal): Promise<NostrEvent>;
+  publish(event: NostrEvent, signal: AbortSignal): Promise<unknown>;
+}>;
+
+export type ChannelSummary = Readonly<{
+  id: string;
+  name?: string;
+  labels?: readonly string[];
+  visibility?: string;
+  /** NIP-CL channel type: "stream", "forum", "system", … */
+  channelType?: string;
+  creator?: string;
+  archived?: boolean;
+}>;
+export type ChannelList = Readonly<{
+  status: "idle" | "loading" | "ready" | "error";
+  channels: readonly ChannelSummary[];
+  error?: string;
+}>;
+
+export type ThreadActivityItem = Readonly<{
+  channelId: string;
+  rootId: string;
+  unreadCount: number;
+}>;
+export type ThreadActivitySnapshot = Readonly<{
+  items: readonly ThreadActivityItem[] | null;
+}>;
+
+export type LocalWork = Readonly<{
+  agent: string;
+  channelId: string;
+  threadRootId?: string;
+  thread?: boolean;
+  syntheticMessage?: boolean;
+  state: string;
+  startedAt?: number;
+}>;
+export type AgentActivitySnapshot = Readonly<{
+  status: string;
+  local?: readonly LocalWork[];
+  turns: readonly Readonly<{
+    agent: string;
+    channelId?: string;
+    threadRootId?: string;
+    state: string;
+  }>[];
+  typing: readonly Readonly<{
+    agent: string;
+    channelId: string;
+    threadRootId?: string;
+    startedAt?: number;
+  }>[];
+}>;
+
+export type RelaySession = Readonly<{
+  viewer?: string;
+  snapshotRead?: SnapshotRead;
+  configArtifactWriter?: RelayWriter;
+  read(
+    filters: readonly ReadFilter[],
+    options?: { signal?: AbortSignal },
+  ): Promise<readonly NostrEvent[]>;
+  subscribeLive(
+    listener: (frame: { events: readonly NostrEvent[] }) => void,
+    options?: { replay?: boolean },
+  ): () => void;
+  artifacts: Readonly<{
+    follow(
+      channels: readonly string[],
+      listener: (events: readonly NostrEvent[]) => void,
+    ): () => void;
+  }>;
+  channels: Readonly<{
+    list(): ChannelList;
+    ensureList(): void;
+    subscribeList(listener: () => void): () => void;
+    findLabeled?(
+      query: { creator: string; label: string },
+      options?: { consistency?: "strong"; signal?: AbortSignal },
+    ): Promise<readonly ChannelSummary[]>;
+  }>;
+  channelCreation: Readonly<{
+    create(input: {
+      name: string;
+      visibility: "open" | "private";
+      labels?: readonly string[];
+      system?: true;
+    }): Promise<string>;
+  }>;
+  unread: Readonly<{
+    activity(channelId: string): ThreadActivitySnapshot;
+    subscribeActivity(channelId: string, listener: () => void): () => void;
+    prepareThreadRead(channelId: string, rootId: string): () => Promise<unknown>;
+  }>;
+  agentActivity: Readonly<{
+    snapshot(): AgentActivitySnapshot;
+    subscribe(listener: () => void): () => void;
+  }>;
+}>;
+
+export type RelaySnapshot = Readonly<{
+  status: "disconnected" | "connecting" | "ready" | "error";
+  generation: number;
+  scope?: string;
+  session: RelaySession;
+  viewer?: string;
+}>;
+export type RelayData = Readonly<{
+  snapshot(): RelaySnapshot;
+  subscribe(listener: () => void): () => void;
+}>;
+
+export type ChannelMessage = Readonly<{
+  id: string;
+  channelId: string;
+  threadRootId?: string;
+}>;
+
+export type OpenTarget = Readonly<Record<string, unknown>>;
+export type Navigation = Readonly<{
+  open(target: OpenTarget): Promise<{ status: string }>;
+}>;
+
+/** buzz-mcp/client.ts `BuzzClient`, the part an added tool uses. */
+export type BuzzClient = Readonly<{
+  pubkey: string;
+  signal?: AbortSignal;
+  query(filters: readonly ReadFilter[]): Promise<readonly NostrEvent[]>;
+  publish(template: EventTemplate): Promise<NostrEvent>;
+}>;
+export type ToolContext = Readonly<{ channel?: string; root?: string }>;
+
+export type Context = Readonly<{
+  react: typeof ReactTypes;
+  relay: RelayData;
+  navigation: Navigation;
+  effect(start: () => (() => void) | void): void;
+  pages: Readonly<{
+    register(page: {
+      id: string;
+      title: string;
+      primary?: boolean;
+      icon?: string;
+      badge?: ReactTypes.ComponentType;
+      component: ReactTypes.ComponentType;
+    }): void;
+  }>;
+  shortcuts: Readonly<{
+    register(shortcut: {
+      id: string;
+      title: string;
+      binding: { key: string; mod?: boolean; shift?: boolean };
+      order?: number;
+      allowInEditable?: boolean;
+      run(): void;
+    }): void;
+  }>;
+  conversation: Readonly<{
+    registerAccessory(accessory: {
+      id: string;
+      title: string;
+      placement: "message";
+      component: ReactTypes.ComponentType<{
+        session: RelaySession;
+        channelId: string;
+        message?: ChannelMessage;
+        openThread?: () => boolean;
+      }>;
+    }): void;
+    registerMessageAction(action: {
+      id: string;
+      title: string;
+      icon?: ReactTypes.ComponentType;
+      matches(message: ChannelMessage, session: RelaySession): boolean;
+      component: ReactTypes.ComponentType<{
+        message: ChannelMessage;
+        session: RelaySession;
+        close(): void;
+      }>;
+    }): void;
+  }>;
+  agents: Readonly<{
+    addTool(tool: {
+      name: string;
+      description: string;
+      inputSchema: Record<string, unknown>;
+      call(
+        client: BuzzClient,
+        context: ToolContext,
+        args: Record<string, unknown>,
+      ): Promise<string>;
+    }): void;
+    addInstructions(instructions: { id: string; text: string }): void;
+  }>;
+}>;
