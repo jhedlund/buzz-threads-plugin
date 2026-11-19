@@ -35,6 +35,8 @@ import {
 } from "./ui.tsx";
 
 const ALL = "";
+/** How often an open page looks for a marks store another device created. */
+const STORE_LOOKUP_MS = 60_000;
 const message = (cause: unknown) =>
   cause instanceof Error ? cause.message : String(cause);
 
@@ -191,6 +193,27 @@ function useMarks(session: RelaySession, viewer: string, generation: number) {
   // so a reload never lands between a write and its result. Our own writes
   // echo back too; reloading after them is harmless.
   const channel = saved?.channel;
+  // Until a store exists there is no channel to follow, and the system
+  // channel another device creates never appears in the channel list, so
+  // look for it once a minute while the page is open.
+  React.useEffect(() => {
+    if (channel || !saved || saved.parsed.status !== "ok") return;
+    const controller = new AbortController();
+    const timer = setInterval(() => {
+      queue.current = queue.current.then(() =>
+        store
+          .load(AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]))
+          .then((next) => {
+            if (!controller.signal.aborted && next.channel) keep(next);
+          })
+          .catch(() => {}),
+      );
+    }, STORE_LOOKUP_MS);
+    return () => {
+      clearInterval(timer);
+      controller.abort();
+    };
+  }, [store, keep, channel, saved]);
   React.useEffect(() => {
     if (!channel) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
