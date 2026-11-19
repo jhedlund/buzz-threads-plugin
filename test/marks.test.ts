@@ -94,6 +94,41 @@ describe("placement", () => {
   });
 });
 
+describe("done frontier", () => {
+  const seen = (activityAt: number, ids: string[]) =>
+    applyChange(NO_MARKS, { ...done(A, true, 1), activityAt, activityIds: ids }).done[A];
+
+  it("keeps what the person saw, whenever the write runs", () => {
+    // Clicked at second 100 with reply r1 shown; the write is stamped much
+    // later, but only the frontier decides.
+    const mark = seen(100, ["r1"]);
+    assert.equal(isDone(mark, 100, ["r1"]), true);
+    assert.equal(isDone(mark, 99), true);
+    assert.equal(isDone(mark, 101, ["r9"]), false, "a later reply reopens it");
+    assert.equal(isDone(mark, 100, ["r1", "r2"]), false, "an unseen reply in the same second reopens it");
+  });
+
+  it("round-trips the frontier and drops a malformed one", () => {
+    const marks = applyChange(NO_MARKS, { ...done(A, true), activityAt: 5, activityIds: ["y", "x"] });
+    assert.deepEqual(marks.done[A], { channel: CH, at: 1000, activityAt: 5, activityIds: ["x", "y"] });
+    assert.deepEqual(parseMarks(encodeMarks(marks)), { status: "ok", marks });
+    const bad = parseMarks(JSON.stringify({ version: 1, pins: {}, done: { [A]: { channel: CH, at: 1, activityAt: 5, activityIds: "x" } } }));
+    assert.deepEqual(bad, { status: "ok", marks: NO_MARKS });
+  });
+
+  it("keeps a frontier on done marks only", () => {
+    const marks = applyChange(NO_MARKS, { ...pin(A, true), activityAt: 5, activityIds: [] });
+    assert.deepEqual(marks.pins[A], { channel: CH, at: 1000 });
+  });
+
+  it("places by the frontier ids in a row's newest second", () => {
+    const marks = applyChange(NO_MARKS, { ...done(A, true), activityAt: 10, activityIds: ["r1"] });
+    const rows = [{ root: A, activeAt: 10 }];
+    assert.equal(partition(rows, marks, () => 0, () => ["r1"]).done.length, 1);
+    assert.equal(partition(rows, marks, () => 0, () => ["r1", "r2"]).active.length, 1);
+  });
+});
+
 describe("store channel", () => {
   const channel = (over: Partial<ChannelSummary>): ChannelSummary => ({
     id: "x",
@@ -125,6 +160,7 @@ function fakeSession(options: { conflicts?: number; content?: string } = {}) {
   const channels: ChannelSummary[] = [];
   const created: string[] = [];
   const published: NostrEvent[] = [];
+  const followers: ((events: NostrEvent[]) => void)[] = [];
   const session = {
     async snapshotRead(filters: readonly Record<string, unknown>[]) {
       const d = (filters[0]?.["#d"] as string[])[0];
@@ -147,6 +183,12 @@ function fakeSession(options: { conflicts?: number; content?: string } = {}) {
         published.push(e);
       },
     },
+    artifacts: {
+      follow(_channels: readonly string[], listener: (events: NostrEvent[]) => void) {
+        followers.push(listener);
+        return () => {};
+      },
+    },
     channels: {
       async findLabeled() {
         return channels;
@@ -160,7 +202,7 @@ function fakeSession(options: { conflicts?: number; content?: string } = {}) {
       },
     },
   } as unknown as RelaySession;
-  return { session, created, published, channels };
+  return { session, created, published, channels, followers };
 }
 
 describe("store writes", () => {
@@ -202,5 +244,17 @@ describe("store writes", () => {
     fake.channels.push({ id: STORE_ID, channelType: "system", creator: VIEWER, labels: [STORE_LABEL] });
     await assert.rejects(marksStore(fake.session, VIEWER).write(pin(A, true), sig()), /version 2/);
     assert.equal(fake.published.length, 0);
+  });
+
+  it("reports live marks revisions in its channel only", () => {
+    const fake = fakeSession();
+    let changes = 0;
+    marksStore(fake.session, VIEWER).follow(STORE_ID, () => changes++);
+    const ev = (type: string, h: string): NostrEvent => ({ id: "e", pubkey: VIEWER, kind: 45010, created_at: 1, content: "", tags: [["type", type], ["h", h]] });
+    fake.followers[0]!([ev("buzz.thread-title", STORE_ID)]);
+    fake.followers[0]!([ev("jhedlund.thread-marks", "other")]);
+    assert.equal(changes, 0);
+    fake.followers[0]!([ev("jhedlund.thread-marks", STORE_ID)]);
+    assert.equal(changes, 1);
   });
 });

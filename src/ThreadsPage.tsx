@@ -14,7 +14,7 @@ import {
 } from "./marks.ts";
 import { React } from "./react.ts";
 import { relativeTime, workingDuration } from "./signals.ts";
-import { activityStore, titleStore } from "./stores.ts";
+import { activityStore, type Frontier, titleStore } from "./stores.ts";
 import { activityKey, normalizeTitle, type Row, writeTitle } from "./titles.ts";
 import {
   CaretDownIcon,
@@ -187,14 +187,44 @@ function useMarks(session: RelaySession, viewer: string, generation: number) {
     );
     return () => controller.abort();
   }, [store, keep, generation]);
+  // Marks changed on another device reload here, queued with local writes
+  // so a reload never lands between a write and its result. Our own writes
+  // echo back too; reloading after them is harmless.
+  const channel = saved?.channel;
+  React.useEffect(() => {
+    if (!channel) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const controller = new AbortController();
+    const stop = store.follow(channel, () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        queue.current = queue.current.then(() =>
+          store
+            .load(AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]))
+            .then((next) => {
+              if (!controller.signal.aborted) keep(next);
+            })
+            .catch(() => {}),
+        );
+      }, 300);
+    });
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+      stop();
+    };
+  }, [store, keep, channel]);
   const marks = React.useMemo(() => {
     if (saved?.parsed.status !== "ok") return undefined;
     let shown = saved.parsed.marks;
     for (const change of pending) shown = applyChange(shown, change);
     return shown;
   }, [saved, pending]);
+  /** `seen` is the thread's activity as shown when the person clicked: a
+   * done mark keeps it, so anything newer reopens the thread however long
+   * the write waits in the queue. */
   const mark = React.useCallback(
-    (kind: MarkKind, row: Row, on: boolean) => {
+    (kind: MarkKind, row: Row, on: boolean, seen?: Frontier) => {
       setError(undefined);
       const change: MarkChange = {
         kind,
@@ -202,14 +232,17 @@ function useMarks(session: RelaySession, viewer: string, generation: number) {
         channel: row.channel,
         on,
         at: Date.now(),
+        ...(kind === "done" &&
+          on && {
+            activityAt: row.activeAt,
+            activityIds: seen?.at === row.activeAt ? seen.ids : [],
+          }),
       };
       setPending((current) => [...current, change]);
       const settle = () => setPending((current) => current.filter((c) => c !== change));
       queue.current = queue.current.then(async () => {
         try {
-          // The change is stamped when it is written, so a done mark is
-          // newer than whatever activity was on screen when it was made.
-          keep(await store.write({ ...change, at: Date.now() }, AbortSignal.timeout(20_000)));
+          keep(await store.write(change, AbortSignal.timeout(20_000)));
         } catch (cause) {
           setError(message(cause));
           await store
@@ -270,7 +303,7 @@ function ThreadsView({
       titles?.map(
         (t): Row => ({
           ...t,
-          activeAt: Math.max(t.updatedAt, activity.get(activityKey(t.channel, t.root)) ?? 0),
+          activeAt: Math.max(t.updatedAt, activity.get(activityKey(t.channel, t.root))?.at ?? 0),
         }),
       ),
     [titles, activity],
@@ -318,6 +351,13 @@ function ThreadsView({
     React.useMemo(() => [...new Set(titles?.map((t) => t.channel))], [titles]),
   );
   const unreadOf = (row: Row) => signals.unread.get(activityKey(row.channel, row.root)) ?? 0;
+  const frontierOf = (row: Row) => activity.get(activityKey(row.channel, row.root));
+  // The replies in a row's newest second count only when that second is a
+  // reply's, not its title's.
+  const idsAt = (row: Row) => {
+    const frontier = frontierOf(row);
+    return frontier?.at === row.activeAt ? frontier.ids : [];
+  };
   // One tick for the page, only while a working row shows a time.
   const timed = [...signals.working.values()].some((w) => w.startedAt !== undefined);
   const [now, setNow] = React.useState(Date.now);
@@ -362,7 +402,7 @@ function ThreadsView({
   const renderRow = (row: Row) => {
     const pinned = !!marks?.pins[row.root];
     const unread = unreadOf(row);
-    const done = !unread && isDone(marks?.done[row.root], row.activeAt);
+    const done = !unread && isDone(marks?.done[row.root], row.activeAt, idsAt(row));
     const work = signals.working.get(activityKey(row.channel, row.root));
     const workLabel =
       work &&
@@ -494,7 +534,7 @@ function ThreadsView({
                       aria-label={`${done ? "Reopen" : "Mark done"} ${row.title}`}
                       aria-pressed={done}
                       title={done ? "Reopen" : "Mark done"}
-                      onClick={() => marksState.mark("done", row, !done)}
+                      onClick={() => marksState.mark("done", row, !done, frontierOf(row))}
                     >
                       {done ? <CheckCircleFilledIcon /> : <CheckCircleIcon />}
                     </button>
@@ -523,7 +563,7 @@ function ThreadsView({
   // The list waits for the first marks read to settle, failed or not, so
   // pinned and done threads don't jump out of the list once it arrives.
   const pending = (!rows || !marksState.settled) && !error;
-  const groups = partition(sorted, marks ?? { pins: {}, done: {} }, unreadOf);
+  const groups = partition(sorted, marks ?? { pins: {}, done: {} }, unreadOf, idsAt);
   const list = (label: string, items: readonly Row[]) => (
     <ul aria-label={label} style={{ margin: 0, padding: 0 }}>
       {items.map(renderRow)}

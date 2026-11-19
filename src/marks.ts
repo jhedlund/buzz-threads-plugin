@@ -33,7 +33,18 @@ export const WRITE_ATTEMPTS = 3;
 const ROOT = /^[0-9a-f]{64}$/;
 
 export type MarkKind = "pins" | "done";
-export type Mark = Readonly<{ channel: string; at: number }>;
+export type Mark = Readonly<{
+  channel: string;
+  /** Milliseconds. */
+  at: number;
+  /** Done only: the thread's activity frontier when it was marked, the
+   * newest reply second and the reply ids in that second (Buzz 0.x's
+   * rule). Absent, activity after `at` reopens it. */
+  activityAt?: number;
+  activityIds?: readonly string[];
+}>;
+/** Ids kept per frontier; more replies in one second is not plausible. */
+const MAX_ACTIVITY_IDS = 50;
 export type Marks = Readonly<{
   pins: Readonly<Record<string, Mark>>;
   done: Readonly<Record<string, Mark>>;
@@ -53,13 +64,29 @@ function entries(value: unknown) {
   for (const [root, raw] of Object.entries(value)) {
     const mark = raw as Partial<Mark> | null;
     if (
-      ROOT.test(root) &&
-      mark &&
-      typeof mark.channel === "string" &&
-      mark.channel &&
-      time(mark.at)
+      !ROOT.test(root) ||
+      !mark ||
+      typeof mark.channel !== "string" ||
+      !mark.channel ||
+      !time(mark.at)
     )
-      out[root] = { channel: mark.channel, at: mark.at };
+      continue;
+    const ids = mark.activityIds;
+    const frontier =
+      time(mark.activityAt) &&
+      (ids === undefined ||
+        (Array.isArray(ids) &&
+          ids.length <= MAX_ACTIVITY_IDS &&
+          ids.every((id) => typeof id === "string")));
+    if (mark.activityAt !== undefined && !frontier) continue;
+    out[root] = {
+      channel: mark.channel,
+      at: mark.at,
+      ...(frontier && {
+        activityAt: mark.activityAt as number,
+        ...(ids !== undefined && { activityIds: [...ids] }),
+      }),
+    };
   }
   return out;
 }
@@ -96,6 +123,9 @@ export type MarkChange = Readonly<{
   on: boolean;
   /** Milliseconds. */
   at: number;
+  /** Done only: what the person saw when they marked it (see Mark). */
+  activityAt?: number;
+  activityIds?: readonly string[];
 }>;
 
 /** One root's mark set or removed, then the kind bounded to MAX_MARKS by
@@ -104,7 +134,18 @@ export type MarkChange = Readonly<{
 export function applyChange(marks: Marks, change: MarkChange): Marks {
   const root = change.root.toLowerCase();
   const kind = { ...marks[change.kind] };
-  if (change.on) kind[root] = { channel: change.channel, at: change.at };
+  if (change.on)
+    kind[root] = {
+      channel: change.channel,
+      at: change.at,
+      ...(change.kind === "done" &&
+        change.activityAt !== undefined && {
+          activityAt: change.activityAt,
+          activityIds: [...(change.activityIds ?? [])]
+            .sort()
+            .slice(0, MAX_ACTIVITY_IDS),
+        }),
+    };
   else delete kind[root];
   const kept = Object.entries(kind);
   const bounded =
@@ -116,23 +157,42 @@ export function applyChange(marks: Marks, change: MarkChange): Marks {
   return { ...marks, [change.kind]: bounded };
 }
 
-/** Done only while nothing has happened since it was marked: activity in a
- * later second than the mark reopens it. `activeAt` is in seconds. */
-export const isDone = (mark: Mark | undefined, activeAt: number) =>
-  !!mark && activeAt * 1000 <= mark.at;
+/** Done only while nothing has happened since it was marked. With a
+ * frontier, activity in a later second, or a reply in its second that the
+ * frontier doesn't list, reopens it; without one, activity after the mark
+ * does. `activeAt` is in seconds; `ids` are the replies in that second. */
+export function isDone(
+  mark: Mark | undefined,
+  activeAt: number,
+  ids: readonly string[] = [],
+) {
+  if (!mark) return false;
+  if (mark.activityAt === undefined) return activeAt * 1000 <= mark.at;
+  const frontier = mark.activityIds ?? [];
+  return (
+    activeAt < mark.activityAt ||
+    (activeAt === mark.activityAt && ids.every((id) => frontier.includes(id)))
+  );
+}
 
 /** The page's three groups, each in the given order. Pinned wins over done
  * for placement; unread replies also reopen a done thread (a view rule only,
  * the saved mark is untouched). */
 export function partition<
   R extends Readonly<{ root: string; activeAt: number }>,
->(rows: readonly R[], marks: Marks, unread: (row: R) => number) {
+>(
+  rows: readonly R[],
+  marks: Marks,
+  unread: (row: R) => number,
+  /** Reply ids in each row's `activeAt` second; none when unknown. */
+  idsAt: (row: R) => readonly string[] = () => [],
+) {
   const pinned: R[] = [];
   const active: R[] = [];
   const done: R[] = [];
   for (const row of rows) {
     if (marks.pins[row.root]) pinned.push(row);
-    else if (!unread(row) && isDone(marks.done[row.root], row.activeAt))
+    else if (!unread(row) && isDone(marks.done[row.root], row.activeAt, idsAt(row)))
       done.push(row);
     else active.push(row);
   }
@@ -163,7 +223,7 @@ export type Saved = Readonly<{
 
 type Session = Pick<
   RelaySession,
-  "snapshotRead" | "configArtifactWriter" | "channels" | "channelCreation"
+  "snapshotRead" | "configArtifactWriter" | "channels" | "channelCreation" | "artifacts"
 >;
 
 /** Reads and writes the marks record for one session. */
@@ -252,5 +312,13 @@ export function marksStore(session: Session, viewer: string) {
     }
   }
 
-  return { load, write };
+  /** Calls `onChange` when a marks revision arrives in `channel` live. */
+  function follow(channel: string, onChange: () => void) {
+    return session.artifacts.follow([channel], (events) => {
+      if (events.some((e) => tag(e, "type") === MARKS_TYPE && tag(e, "h") === channel))
+        onChange();
+    });
+  }
+
+  return { load, write, follow };
 }
