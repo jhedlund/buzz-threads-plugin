@@ -1,9 +1,10 @@
 // In the channel: a named thread's title under its first message, which
-// opens the thread, and renaming a thread from its tab.
+// opens the thread; renaming from the thread's tab, or "Name thread…" in a
+// message's menu on hosts that can't rename from the tab.
 import type { ChannelMessage, RelaySession } from "./host.ts";
 import { React } from "./react.ts";
 import { titleStore } from "./stores.ts";
-import { normalizeTitle, writeTitle } from "./titles.ts";
+import { normalizeTitle, TitleConflict, writeTitle } from "./titles.ts";
 import { ThreadIcon, useTitle } from "./ui.tsx";
 
 const rootOf = (message: ChannelMessage) =>
@@ -92,5 +93,181 @@ export async function renameThread(
     desired && revision
       ? { title: desired, channel, root, revision, updatedAt: Math.floor(Date.now() / 1000) }
       : undefined,
+  );
+}
+
+/** Name, rename or clear the thread a message belongs to. */
+export function NameThread({
+  message,
+  session,
+  close,
+}: {
+  message: ChannelMessage;
+  session: RelaySession;
+  close(): void;
+}) {
+  const channel = message.channelId;
+  const root = rootOf(message);
+  const store = titleStore(session);
+  // Subscribing keeps the title store live while the form is open.
+  const current = useTitle(session, channel, root);
+  const [draft, setDraft] = React.useState(current?.title ?? "");
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string>();
+  const read = session.snapshotRead;
+  const writer = session.configArtifactWriter;
+  const seen = React.useRef(current);
+  React.useEffect(() => {
+    // Fill in a title that arrives after the form opened, unless edited.
+    if (!seen.current && current && !draft) setDraft(current.title);
+    seen.current ??= current;
+  }, [current, draft]);
+
+  const submit = async (value: string | undefined) => {
+    if (!read || !writer) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const desired = value === undefined ? undefined : normalizeTitle(value);
+      const revision = await writeTitle(
+        read,
+        writer,
+        { channel, root, revision: current?.revision },
+        desired,
+        AbortSignal.timeout(20_000),
+      );
+      store.apply(
+        channel,
+        root,
+        desired && revision
+          ? { title: desired, channel, root, revision, updatedAt: Math.floor(Date.now() / 1000) }
+          : undefined,
+      );
+      close();
+    } catch (cause) {
+      setError(
+        cause instanceof TitleConflict
+          ? "Someone else just changed this thread's name. Close and try again."
+          : cause instanceof Error
+            ? cause.message
+            : String(cause),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const canWrite = !!read && !!writer;
+  return (
+    <Modal title="Name thread" close={close} busy={busy}>
+      {!canWrite ? (
+        <>
+          <p className="text-body-sm">This community connection can't name threads.</p>
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <button type="button" onClick={close}>
+              Close
+            </button>
+          </div>
+        </>
+      ) : (
+        <form
+          style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit(draft);
+          }}
+        >
+          <label className="text-body-sm" style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
+            Thread name
+            <input
+              value={draft}
+              autoFocus
+              disabled={busy}
+              maxLength={512}
+              placeholder="What is this thread about?"
+              onChange={(event) => setDraft(event.currentTarget.value)}
+            />
+          </label>
+          <span className="text-caption text-subtle">Everyone in this channel sees the name.</span>
+          {error && (
+            <p role="alert" className="text-body-sm" style={{ margin: 0 }}>
+              {error}
+            </p>
+          )}
+          <div style={{ display: "flex", gap: "var(--space-2)", justifyContent: "flex-end" }}>
+            {current && (
+              <button type="button" disabled={busy} onClick={() => void submit(undefined)}>
+                Clear name
+              </button>
+            )}
+            <button type="button" disabled={busy} onClick={close}>
+              Cancel
+            </button>
+            <button type="submit" disabled={busy || !draft.trim()}>
+              Save
+            </button>
+          </div>
+        </form>
+      )}
+    </Modal>
+  );
+}
+
+/** A modal of the browser's own <dialog>: the host mounts a message action's
+ * component in place and expects it to present itself (bundled actions use
+ * the design system's Dialog, which plugins can't import). showModal() puts
+ * it in the top layer with focus trapping; Escape and a backdrop click close
+ * it unless a save is running. */
+function Modal({
+  title,
+  close,
+  busy,
+  children,
+}: {
+  title: string;
+  close(): void;
+  busy: boolean;
+  children: React.ReactNode;
+}) {
+  const ref = React.useRef<HTMLDialogElement>(null);
+  const busyRef = React.useRef(busy);
+  busyRef.current = busy;
+  React.useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (!dialog.open) dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+    };
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-label={title}
+      data-jhedlund-threads=""
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busyRef.current) close();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !busyRef.current) close();
+      }}
+      style={{
+        position: "fixed",
+        inset: 0,
+        margin: "auto",
+        height: "fit-content",
+        width: "min(28rem, calc(100vw - 2rem))",
+        padding: "var(--space-panel-inset, 1rem)",
+        border: "1px solid var(--border-default, rgba(127,127,127,.3))",
+        borderRadius: "var(--radius-dialog, 12px)",
+        background: "var(--surface-raised, var(--surface-default, Canvas))",
+        color: "var(--text-default, CanvasText)",
+        boxShadow: "var(--shadow-dialog, 0 12px 40px rgba(0,0,0,.35))",
+      }}
+    >
+      <h2 style={{ margin: "0 0 var(--space-2)", fontSize: "1rem" }}>{title}</h2>
+      {children}
+    </dialog>
   );
 }

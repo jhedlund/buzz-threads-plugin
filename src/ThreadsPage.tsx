@@ -62,9 +62,11 @@ const iconButton: React.CSSProperties = {
 export function ThreadsPage({
   relay,
   navigation,
+  renameHint,
 }: {
   relay: RelayData;
   navigation: Navigation;
+  renameHint: string;
 }) {
   const connection = useRelay(relay);
   const { viewer, scope } = connection;
@@ -83,6 +85,7 @@ export function ThreadsPage({
           scope={scope}
           communityOrigin={scope.slice(0, -(viewer.length + 1))}
           navigation={navigation}
+          renameHint={renameHint}
         />
       ) : (
         <>
@@ -304,12 +307,14 @@ function ThreadsView({
   scope,
   communityOrigin,
   navigation,
+  renameHint,
 }: {
   session: RelaySession;
   viewer: string;
   scope: string;
   communityOrigin: string;
   navigation: Navigation;
+  renameHint: string;
 }) {
   const names = useChannelNames(session);
   const store = titleStore(session);
@@ -737,7 +742,7 @@ function ThreadsView({
                 <p className="text-body-sm text-subtle">
                   {rows.length
                     ? "Choose All channels to see every named thread."
-                    : "Threads appear here once someone names them: rename a thread's tab, or ask an agent."}
+                    : `Threads appear here once someone names them: ${renameHint}, or ask an agent.`}
                 </p>
               </div>
             ) : (
@@ -748,7 +753,15 @@ function ThreadsView({
                     {list("Pinned threads", groups.pinned)}
                   </>
                 )}
-                {groups.pinned.length > 0 && groups.active.length > 0 && sectionLabel("Threads")}
+                {groups.pinned.length > 0 && groups.active.length > 0 && (
+                  <hr
+                    style={{
+                      border: "none",
+                      borderTop: "1px solid var(--border-color-standard, rgba(127,127,127,.25))",
+                      margin: "var(--space-2) var(--space-2)",
+                    }}
+                  />
+                )}
                 {list("Named threads", groups.active)}
                 {groups.done.length > 0 && (
                   <section aria-label="Done threads">

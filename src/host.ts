@@ -210,7 +210,11 @@ export type Context = Readonly<{
       title: string;
       label(session: RelaySession, channelId: string, rootId: string): string | undefined;
       subscribe(session: RelaySession, listener: () => void): () => void;
-      rename?(session: RelaySession, channelId: string, rootId: string, name: string): Promise<void>;
+      rename?: {
+        label: string;
+        note: string;
+        save(session: RelaySession, channelId: string, rootId: string, name: string): Promise<void>;
+      };
     }): void;
     registerMessageAction(action: {
       id: string;

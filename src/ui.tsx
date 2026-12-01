@@ -120,6 +120,10 @@ export const ThreadIcon = svg([
   "M8 9h8",
   "M8 12h5",
 ]);
+export const TagIcon = svg([
+  "M3 12V4h8l9 9-8 8z",
+  "M7.5 7.5h.01",
+]);
 export const PencilIcon = svg(["M4 20h4L19 9l-4-4L4 16z", "M13.5 6.5l4 4"]);
 export const PinIcon = svg(["M9 4h6l-1 6 4 4H6l4-4z", "M12 14v6"]);
 export const PinFilledIcon = svg(["M9 4h6l-1 6 4 4H6l4-4z", "M12 14v6"], true);
@@ -158,6 +162,7 @@ export const SCOPED_CSS = `
 [data-jhedlund-threads] [data-row]:has(:focus-visible) [data-reveal] { opacity: 1; }
 @media (hover: none) { [data-jhedlund-threads] [data-reveal] { opacity: 1; } }
 [data-jhedlund-threads] [data-row]:hover { background: var(--surface-hover, rgba(127,127,127,.08)); }
+dialog[data-jhedlund-threads]::backdrop { background: rgba(0,0,0,.4); }
 [data-threads-dots] { display: inline-flex; gap: 2px; align-items: center; }
 [data-threads-dots] > span { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: jhedlund-threads-dot 1.2s infinite ease-in-out; }
 [data-threads-dots] > span:nth-child(2) { animation-delay: .15s; }

@@ -1,11 +1,11 @@
 // Threads: named threads for Buzz, as an installed plugin.
 import { INSTRUCTIONS, runTitleTool, TOOL_DESCRIPTION, TOOL_NAME, TOOL_SCHEMA } from "./agent.ts";
-import { renameThread, TitleChip } from "./channel.tsx";
+import { NameThread, renameThread, TitleChip } from "./channel.tsx";
 import type { Context } from "./host.ts";
 import { bindReact, React } from "./react.ts";
 import { disposeStores, titleStore } from "./stores.ts";
 import { ThreadsBadge, ThreadsPage } from "./ThreadsPage.tsx";
-import { SCOPED_CSS } from "./ui.tsx";
+import { SCOPED_CSS, TagIcon } from "./ui.tsx";
 
 const PLUGIN_ID = "jhedlund.threads";
 
@@ -30,7 +30,17 @@ export function apply(ctx: Context) {
     title: "Threads",
     primary: true,
     badge: () => <ThreadsBadge relay={relay} />,
-    component: () => <ThreadsPage relay={relay} navigation={navigation} />,
+    component: () => (
+      <ThreadsPage
+        relay={relay}
+        navigation={navigation}
+        renameHint={
+          ctx.conversation.registerThreadLabel
+            ? "right-click a thread's tab and choose Rename thread"
+            : "use Name thread… in a message's menu"
+        }
+      />
+    ),
   });
 
   // Activity owns Mod+Shift+T (its threads filter).
@@ -53,14 +63,28 @@ export function apply(ctx: Context) {
   });
 
   // Thread tabs show the shared title on hosts that let plugins name them.
-  ctx.conversation.registerThreadLabel?.({
-    id: "thread-title",
-    title: "Thread name",
-    label: (session, channelId, rootId) => titleStore(session).get(channelId, rootId)?.title,
-    subscribe: (session, listener) => titleStore(session).subscribe(listener),
-    // Renaming a thread's tab renames the thread.
-    rename: (session, channelId, rootId, name) => renameThread(session, channelId, rootId, name),
-  });
+  // Hosts that let plugins name thread tabs also take renames from the tab
+  // (saying who sees the name); older hosts get "Name thread…" instead.
+  if (ctx.conversation.registerThreadLabel)
+    ctx.conversation.registerThreadLabel({
+      id: "thread-title",
+      title: "Thread name",
+      label: (session, channelId, rootId) => titleStore(session).get(channelId, rootId)?.title,
+      subscribe: (session, listener) => titleStore(session).subscribe(listener),
+      rename: {
+        label: "Rename thread",
+        note: "Everyone in this channel sees this name.",
+        save: (session, channelId, rootId, name) => renameThread(session, channelId, rootId, name),
+      },
+    });
+  else
+    ctx.conversation.registerMessageAction({
+      id: "name-thread",
+      title: "Name thread…",
+      icon: TagIcon,
+      matches: (message) => !!message.channelId,
+      component: NameThread,
+    });
 
   ctx.agents.addTool({
     name: TOOL_NAME,
