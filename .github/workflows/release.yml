@@ -19,11 +19,11 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
@@ -50,7 +50,8 @@ jobs:
             git worktree add --detach "$out"
             git -C "$out" checkout --orphan release
           fi
-          git -C "$out" rm -rq --ignore-unmatch .
+          git -C "$out" rm -rfq --ignore-unmatch .
+          git -C "$out" clean -fdq
           cp dist/manifest.json dist/plugin.js dist/icon.png "$out/"
           git -C "$out" add manifest.json plugin.js icon.png
           if git -C "$out" diff --cached --quiet; then
