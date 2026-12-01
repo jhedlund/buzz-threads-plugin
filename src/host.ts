@@ -204,6 +204,13 @@ export type Context = Readonly<{
         openThread?: () => boolean;
       }>;
     }): void;
+    /** Newer hosts only (buzz-app feat/plugin-thread-tab-labels). */
+    registerThreadLabel?(labeler: {
+      id: string;
+      title: string;
+      label(session: RelaySession, channelId: string, rootId: string): string | undefined;
+      subscribe(session: RelaySession, listener: () => void): () => void;
+    }): void;
     registerMessageAction(action: {
       id: string;
       title: string;

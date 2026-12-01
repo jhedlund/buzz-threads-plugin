@@ -3,7 +3,7 @@ import { INSTRUCTIONS, runTitleTool, TOOL_DESCRIPTION, TOOL_NAME, TOOL_SCHEMA } 
 import { NameThread, TitleChip } from "./channel.tsx";
 import type { Context } from "./host.ts";
 import { bindReact, React } from "./react.ts";
-import { disposeStores } from "./stores.ts";
+import { disposeStores, titleStore } from "./stores.ts";
 import { ThreadsBadge, ThreadsPage } from "./ThreadsPage.tsx";
 import { SCOPED_CSS, TagIcon } from "./ui.tsx";
 
@@ -50,6 +50,14 @@ export function apply(ctx: Context) {
     title: "Thread name",
     placement: "message",
     component: TitleChip,
+  });
+
+  // Thread tabs show the shared title on hosts that let plugins name them.
+  ctx.conversation.registerThreadLabel?.({
+    id: "thread-title",
+    title: "Thread name",
+    label: (session, channelId, rootId) => titleStore(session).get(channelId, rootId)?.title,
+    subscribe: (session, listener) => titleStore(session).subscribe(listener),
   });
 
   ctx.conversation.registerMessageAction({
