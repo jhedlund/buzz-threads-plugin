@@ -29,13 +29,14 @@ everything else works as described above.
 
 ## Install
 
-Build it, then in Buzz open **Settings → Plugins → Manage plugins → Add**,
-choose **Browse** and pick the `dist` folder.
+In Buzz, open **Settings → Plugins → Manage plugins → Add**, choose a Git
+repository and enter `https://github.com/jhedlund/buzz-threads-plugin` with
+reference `release`. That branch holds the built plugin, published by CI on
+every change to `main`. Buzz checks it hourly and shows **Update** when there's
+a new build.
 
-```sh
-npm install
-npm run build
-```
+To run a local build instead, `npm install && npm run build`, then **Add →
+Browse** and pick the `dist` folder.
 
 ## Develop
 
