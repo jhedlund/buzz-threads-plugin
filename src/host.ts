@@ -54,6 +54,9 @@ export type ChannelList = Readonly<{
 export type ThreadActivityItem = Readonly<{
   channelId: string;
   rootId: string;
+  latestMessageId: string;
+  /** Unix seconds of the thread's newest message. */
+  createdAt: number;
   unreadCount: number;
 }>;
 export type ThreadActivitySnapshot = Readonly<{

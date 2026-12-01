@@ -14,6 +14,7 @@ import {
 } from "./marks.ts";
 import { React } from "./react.ts";
 import { relativeTime, workingDuration } from "./signals.ts";
+import { readCache, writeCache, type PageCache } from "./cache.ts";
 import { activityStore, type Frontier, titleStore } from "./stores.ts";
 import { activityKey, normalizeTitle, type Row, writeTitle } from "./titles.ts";
 import {
@@ -28,6 +29,7 @@ import {
   RefreshIcon,
   WorkingDots,
   useActivity,
+  useActivitySettled,
   useChannelNames,
   useRelay,
   useThreadSignals,
@@ -35,6 +37,8 @@ import {
 } from "./ui.tsx";
 
 const ALL = "";
+/** Longest a first open with nothing cached waits for reply times. */
+const COLD_WAIT_MS = 4000;
 /** How often an open page looks for a marks store another device created. */
 const STORE_LOOKUP_MS = 60_000;
 const message = (cause: unknown) =>
@@ -76,6 +80,7 @@ export function ThreadsPage({
           key={`${scope}:${connection.generation}`}
           session={connection.session}
           viewer={viewer}
+          scope={scope}
           communityOrigin={scope.slice(0, -(viewer.length + 1))}
           navigation={navigation}
         />
@@ -157,12 +162,21 @@ const lastMarks = new WeakMap<object, Saved>();
 /** Saved marks plus queued changes. Reads and writes run one at a time, so a
  * read never lands after a later write it doesn't include, and each change
  * shows at once while it saves. */
-function useMarks(session: RelaySession, viewer: string, generation: number) {
+function useMarks(
+  session: RelaySession,
+  viewer: string,
+  generation: number,
+  cached?: PageCache["marks"],
+) {
   const store = React.useMemo(() => marksStore(session, viewer), [session, viewer]);
-  const [saved, setSaved] = React.useState<Saved | undefined>(() => lastMarks.get(session));
+  const [saved, setSaved] = React.useState<Saved | undefined>(
+    () =>
+      lastMarks.get(session) ??
+      (cached && { channel: cached.channel, parsed: { status: "ok", marks: cached.marks } }),
+  );
   const [pending, setPending] = React.useState<readonly MarkChange[]>([]);
   const [error, setError] = React.useState<string>();
-  const [settled, setSettled] = React.useState(() => lastMarks.has(session));
+  const [settled, setSettled] = React.useState(() => lastMarks.has(session) || !!cached);
   const queue = React.useRef(Promise.resolve());
   const keep = React.useCallback(
     (next: Saved) => {
@@ -281,30 +295,35 @@ function useMarks(session: RelaySession, viewer: string, generation: number) {
   );
   const readOnly =
     saved?.parsed.status === "unreadable" ? saved.parsed.reason : undefined;
-  return { marks, mark, error, settled, readOnly };
+  return { marks, mark, error, settled, readOnly, saved };
 }
 
 function ThreadsView({
   session,
   viewer,
+  scope,
   communityOrigin,
   navigation,
 }: {
   session: RelaySession;
   viewer: string;
+  scope: string;
   communityOrigin: string;
   navigation: Navigation;
 }) {
   const names = useChannelNames(session);
   const store = titleStore(session);
   const shared = useTitles(session);
+  // The last page drawn on this device: shown until live reads replace it.
+  const cache = React.useMemo(() => readCache(scope), [scope]);
   const titles = React.useMemo(
-    () => shared.titles && [...shared.titles.values()],
-    [shared.titles],
+    () => (shared.titles ? [...shared.titles.values()] : cache?.titles),
+    [shared.titles, cache],
   );
   const activity = useActivity(session);
+  const activitySettled = useActivitySettled(session);
   const [generation, setGeneration] = React.useState(0);
-  const marksState = useMarks(session, viewer, generation);
+  const marksState = useMarks(session, viewer, generation, cache?.marks);
   const { marks } = marksState;
   const [saveError, setSaveError] = React.useState<string>();
   const [filter, setFilter] = React.useState(ALL);
@@ -321,16 +340,67 @@ function ThreadsView({
     setGeneration((g) => g + 1);
   };
 
+  const signals = useThreadSignals(
+    session,
+    React.useMemo(() => [...new Set(titles?.map((t) => t.channel))], [titles]),
+  );
+  // A row's newest activity from three sources, newest wins: replies read or
+  // seen live, the session's thread activity, and (until the first reply
+  // reads finish) the cached page.
+  const frontierOf = React.useCallback(
+    (channel: string, root: string): Frontier | undefined => {
+      const key = activityKey(channel, root);
+      const candidates: Frontier[] = [];
+      const live = activity.get(key);
+      if (live) candidates.push(live);
+      const latest = signals.latest.get(key);
+      if (latest && latest.id !== root) candidates.push({ at: latest.at, ids: [latest.id] });
+      const cached = cache?.activity[key];
+      if (cached && !activitySettled) candidates.push(cached);
+      let best: Frontier | undefined;
+      for (const c of candidates)
+        if (!best || c.at > best.at) best = c;
+        else if (c.at === best.at)
+          best = { at: c.at, ids: [...new Set([...best.ids, ...c.ids])].sort() };
+      return best;
+    },
+    [activity, signals.latest, cache, activitySettled],
+  );
   const rows = React.useMemo(
     () =>
       titles?.map(
         (t): Row => ({
           ...t,
-          activeAt: Math.max(t.updatedAt, activity.get(activityKey(t.channel, t.root))?.at ?? 0),
+          activeAt: Math.max(t.updatedAt, frontierOf(t.channel, t.root)?.at ?? 0),
         }),
       ),
-    [titles, activity],
+    [titles, frontierOf],
   );
+  // Remember this page for the next open, once live titles are in.
+  const savedMarks = marksState.saved;
+  React.useEffect(() => {
+    const live = shared.titles;
+    if (!live) return;
+    const timer = setTimeout(() => {
+      const all = [...live.values()];
+      writeCache(scope, {
+        titles: all,
+        activity: Object.fromEntries(
+          all.flatMap((t) => {
+            const f = frontierOf(t.channel, t.root);
+            return f ? [[activityKey(t.channel, t.root), f] as const] : [];
+          }),
+        ),
+        ...(savedMarks?.parsed.status === "ok" && {
+          marks: {
+            ...(savedMarks.channel && { channel: savedMarks.channel }),
+            marks: savedMarks.parsed.marks,
+          },
+        }),
+      });
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [scope, shared.titles, frontierOf, savedMarks]);
 
   const save = async (row: Row, draft: string | undefined) => {
     setEditing(undefined);
@@ -369,16 +439,11 @@ function ThreadsView({
     .map((id) => ({ value: id, label: names.get(id) ?? "Conversation" }))
     .sort((a, b) => a.label.localeCompare(b.label));
 
-  const signals = useThreadSignals(
-    session,
-    React.useMemo(() => [...new Set(titles?.map((t) => t.channel))], [titles]),
-  );
   const unreadOf = (row: Row) => signals.unread.get(activityKey(row.channel, row.root)) ?? 0;
-  const frontierOf = (row: Row) => activity.get(activityKey(row.channel, row.root));
   // The replies in a row's newest second count only when that second is a
   // reply's, not its title's.
   const idsAt = (row: Row) => {
-    const frontier = frontierOf(row);
+    const frontier = frontierOf(row.channel, row.root);
     return frontier?.at === row.activeAt ? frontier.ids : [];
   };
   // One tick for the page, only while a working row shows a time.
@@ -442,99 +507,115 @@ function ThreadsView({
             />
           </div>
         ) : (
+          // The whole row opens the thread through one button stretched under
+          // it; the title's rename pencil and the mark buttons sit above it.
           <div
             data-row=""
             style={{
+              position: "relative",
               display: "flex",
               alignItems: "center",
-              gap: "var(--space-1)",
+              gap: "var(--space-2)",
+              padding: "var(--space-1) var(--space-1) var(--space-1) var(--space-2)",
               borderRadius: "var(--radius-control, 6px)",
             }}
           >
             <button
               type="button"
+              aria-label={`Open ${row.title}`}
               aria-busy={saving === row.root || undefined}
               onClick={() => open(row)}
               style={{
-                flex: 1,
-                minWidth: 0,
-                display: "flex",
-                alignItems: "center",
-                gap: "var(--space-2)",
-                padding: "var(--space-1) var(--space-2)",
+                position: "absolute",
+                inset: 0,
+                padding: 0,
                 border: "none",
+                borderRadius: "inherit",
                 background: "transparent",
-                color: "inherit",
-                textAlign: "start",
                 cursor: "pointer",
               }}
+            />
+            <span
+              style={{
+                position: "relative",
+                display: "flex",
+                flexDirection: "column",
+                minWidth: 0,
+                flex: 1,
+                pointerEvents: "none",
+              }}
             >
-              <span style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }}>
+              <span style={{ display: "flex", alignItems: "center", gap: "var(--space-1)", minWidth: 0 }}>
                 <span
                   className="text-body"
                   style={{
                     overflow: "hidden",
                     textOverflow: "ellipsis",
                     whiteSpace: "nowrap",
+                    minWidth: 0,
                     color: unread ? "var(--text-navigation-unread)" : "var(--text-navigation)",
                     fontWeight: unread ? "var(--type-weight-semibold, 600)" : undefined,
                   }}
                 >
                   {row.title}
                 </span>
-                <span className="text-caption text-subtle">
-                  {names.get(row.channel) ?? "Conversation"} · {relativeTime(row.activeAt, now)}
-                </span>
+                {writer && (
+                  <span data-reveal="" style={{ flex: "none", pointerEvents: "auto" }}>
+                    <button
+                      type="button"
+                      style={{ ...iconButton, width: "1.5rem", height: "1.5rem" }}
+                      aria-label={`Rename ${row.title}`}
+                      title="Rename"
+                      disabled={!!saving}
+                      onClick={() => setEditing(row.root)}
+                    >
+                      <PencilIcon size={14} />
+                    </button>
+                  </span>
+                )}
               </span>
-              {work && (
-                <span
-                  className="text-caption"
-                  role="img"
-                  aria-label={workLabel}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "var(--space-1)",
-                    color: "var(--text-subtle)",
-                    fontVariantNumeric: "tabular-nums",
-                  }}
-                >
-                  <WorkingDots />
-                  {work.startedAt !== undefined && workingDuration(work.startedAt, now)}
-                </span>
-              )}
-              {unread > 0 && (
-                <span
-                  className="text-caption"
-                  aria-label={`${unread} unread ${unread === 1 ? "reply" : "replies"}`}
-                  style={{
-                    minWidth: "1.25rem",
-                    padding: "0 0.375rem",
-                    borderRadius: "999px",
-                    textAlign: "center",
-                    background: "var(--affordance-prominent-mark)",
-                    color: "var(--text-on-prominent, #fff)",
-                  }}
-                >
-                  {unread}
-                </span>
-              )}
-            </button>
-            <span style={{ display: "flex", flex: "none", marginInlineEnd: "var(--space-1)" }}>
-              {writer && (
-                <span data-reveal="">
-                  <button
-                    type="button"
-                    style={iconButton}
-                    aria-label={`Rename ${row.title}`}
-                    title="Rename"
-                    disabled={!!saving}
-                    onClick={() => setEditing(row.root)}
-                  >
-                    <PencilIcon />
-                  </button>
-                </span>
-              )}
+              <span className="text-caption text-subtle">
+                {names.get(row.channel) ?? "Conversation"} · {relativeTime(row.activeAt, now)}
+              </span>
+            </span>
+            {work && (
+              <span
+                className="text-caption"
+                role="img"
+                aria-label={workLabel}
+                style={{
+                  position: "relative",
+                  pointerEvents: "none",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "var(--space-1)",
+                  color: "var(--text-subtle)",
+                  fontVariantNumeric: "tabular-nums",
+                }}
+              >
+                <WorkingDots />
+                {work.startedAt !== undefined && workingDuration(work.startedAt, now)}
+              </span>
+            )}
+            {unread > 0 && (
+              <span
+                className="text-caption"
+                aria-label={`${unread} unread ${unread === 1 ? "reply" : "replies"}`}
+                style={{
+                  position: "relative",
+                  pointerEvents: "none",
+                  minWidth: "1.25rem",
+                  padding: "0 0.375rem",
+                  borderRadius: "999px",
+                  textAlign: "center",
+                  background: "var(--affordance-prominent-mark)",
+                  color: "var(--text-on-prominent, #fff)",
+                }}
+              >
+                {unread}
+              </span>
+            )}
+            <span style={{ position: "relative", display: "flex", flex: "none" }}>
               {unread > 0 && (
                 <span data-reveal="">
                   <button
@@ -557,7 +638,7 @@ function ThreadsView({
                       aria-label={`${done ? "Reopen" : "Mark done"} ${row.title}`}
                       aria-pressed={done}
                       title={done ? "Reopen" : "Mark done"}
-                      onClick={() => marksState.mark("done", row, !done, frontierOf(row))}
+                      onClick={() => marksState.mark("done", row, !done, frontierOf(row.channel, row.root))}
                     >
                       {done ? <CheckCircleFilledIcon /> : <CheckCircleIcon />}
                     </button>
@@ -583,9 +664,17 @@ function ThreadsView({
     );
   };
 
-  // The list waits for the first marks read to settle, failed or not, so
-  // pinned and done threads don't jump out of the list once it arrives.
-  const pending = (!rows || !marksState.settled) && !error;
+  // A cold open (nothing cached) waits for marks and the first reply times,
+  // up to a few seconds, so rows don't jump into place as they land; a warm
+  // open draws the cached page at once and updates it in place.
+  const [patience, setPatience] = React.useState(!cache);
+  React.useEffect(() => {
+    if (!patience) return;
+    const timer = setTimeout(() => setPatience(false), COLD_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [patience]);
+  const pending =
+    (!rows || !marksState.settled || (patience && !activitySettled)) && !error;
   const groups = partition(sorted, marks ?? { pins: {}, done: {} }, unreadOf, idsAt);
   const list = (label: string, items: readonly Row[]) => (
     <ul aria-label={label} style={{ margin: 0, padding: 0 }}>

@@ -3,7 +3,7 @@
 import type { RelayData, RelaySession } from "./host.ts";
 import { React } from "./react.ts";
 import { activityStore, titleStore } from "./stores.ts";
-import { workingByThread, unreadByThread, type ThreadWork } from "./signals.ts";
+import { latestByThread, workingByThread, unreadByThread, type ThreadWork } from "./signals.ts";
 
 export function useRelay(relay: RelayData) {
   return React.useSyncExternalStore(relay.subscribe, relay.snapshot, relay.snapshot);
@@ -24,6 +24,11 @@ export function useTitle(session: RelaySession, channelId: string, rootId: strin
 export function useActivity(session: RelaySession) {
   const store = activityStore(session);
   return React.useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
+}
+
+export function useActivitySettled(session: RelaySession) {
+  const store = activityStore(session);
+  return React.useSyncExternalStore(store.subscribe, store.settled, store.settled);
 }
 
 export function useChannelNames(session: RelaySession) {
@@ -47,11 +52,12 @@ export function useChannelNames(session: RelaySession) {
 
 export type ThreadSignals = Readonly<{
   unread: ReadonlyMap<string, number>;
+  latest: ReadonlyMap<string, { at: number; id: string }>;
   working: ReadonlyMap<string, ThreadWork>;
 }>;
 const same = (a: ThreadSignals, b: ThreadSignals) =>
-  JSON.stringify([[...a.unread], [...a.working]]) ===
-  JSON.stringify([[...b.unread], [...b.working]]);
+  JSON.stringify([[...a.unread], [...a.latest], [...a.working]]) ===
+  JSON.stringify([[...b.unread], [...b.latest], [...b.working]]);
 
 /** Unread and working signals for these channels. The snapshot changes only
  * when a signal does, so frequent agent-activity publishes rerender nothing. */
@@ -61,8 +67,10 @@ export function useThreadSignals(session: RelaySession, channelIds: readonly str
     const ids = key ? key.split(",") : [];
     let last: ThreadSignals | undefined;
     const read = (): ThreadSignals => {
+      const snapshots = ids.map((id) => session.unread.activity(id));
       const next = {
-        unread: unreadByThread(ids.map((id) => session.unread.activity(id))),
+        unread: unreadByThread(snapshots),
+        latest: latestByThread(snapshots),
         working: workingByThread(session.agentActivity.snapshot()),
       };
       if (!last || !same(last, next)) last = next;

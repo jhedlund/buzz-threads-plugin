@@ -226,6 +226,9 @@ export type Frontier = Readonly<{ at: number; ids: readonly string[] }>;
 export type ActivityStore = Readonly<{
   /** By activityKey; titled threads with a known reply only. */
   snapshot(): ReadonlyMap<string, Frontier>;
+  /** True once titles are in and no reply read is in flight: the order the
+   * page shows then won't move except for new activity. */
+  settled(): boolean;
   subscribe(listener: () => void): () => void;
   refresh(): void;
 }>;
@@ -245,6 +248,8 @@ function createActivityStore(session: RelaySession): ActivityStore {
   let snapshot: ReadonlyMap<string, Frontier> = new Map();
   let controller = new AbortController();
   let started = false;
+  let inflight = 0;
+  let titlesIn = false;
   const publish = () => {
     snapshot = new Map(
       [...latest].map(([key, at]) => [key, { at, ids: [...(ids.get(key) ?? [])].sort() }]),
@@ -254,6 +259,10 @@ function createActivityStore(session: RelaySession): ActivityStore {
   const onTitles = () => {
     const current = titles.snapshot().titles;
     if (!current) return;
+    if (!titlesIn) {
+      titlesIn = true;
+      if (!current.size) publish();
+    }
     let dropped = false;
     for (const key of [...latest.keys()])
       if (!current.has(key)) {
@@ -266,6 +275,7 @@ function createActivityStore(session: RelaySession): ActivityStore {
     if (!fresh.length) return;
     for (const [key] of fresh) read.add(key);
     const seen = new Map<string, ReadonlySet<string>>();
+    inflight++;
     readActivity(
       (filters, options) => session.read(filters, options),
       fresh.map(([, title]) => title),
@@ -281,10 +291,12 @@ function createActivityStore(session: RelaySession): ActivityStore {
           ids.set(key, at > was ? found : new Set([...(ids.get(key) ?? []), ...found]));
           latest.set(key, at);
         }
-        publish();
       },
       () => {},
-    );
+    ).finally(() => {
+      inflight--;
+      publish();
+    });
   };
   const start = () => {
     started = true;
@@ -310,6 +322,7 @@ function createActivityStore(session: RelaySession): ActivityStore {
   };
   return {
     snapshot: () => snapshot,
+    settled: () => titlesIn && inflight === 0,
     subscribe(listener) {
       listeners.add(listener);
       if (!started) start();

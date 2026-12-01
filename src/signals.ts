@@ -26,6 +26,20 @@ export function unreadByThread(snapshots: Iterable<ThreadActivitySnapshot>) {
   return unread;
 }
 
+/** Each thread's newest message as the session's live thread activity
+ * already knows it, by activityKey: free, and present before any reply read
+ * lands, so recent threads sort right at once. */
+export function latestByThread(snapshots: Iterable<ThreadActivitySnapshot>) {
+  const latest = new Map<string, { at: number; id: string }>();
+  for (const snapshot of snapshots)
+    for (const item of snapshot.items ?? []) {
+      const key = activityKey(item.channelId, item.rootId);
+      if ((latest.get(key)?.at ?? -1) < item.createdAt)
+        latest.set(key, { at: item.createdAt, id: item.latestMessageId });
+    }
+  return latest;
+}
+
 /** A local work row's thread, as buzz-app's `localWorkRoot` reads it: a
  * synthetic message outside a thread belongs to the channel. */
 const localRoot = (work: LocalWork) =>
