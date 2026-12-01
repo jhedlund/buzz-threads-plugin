@@ -511,6 +511,11 @@ function ThreadsView({
           // it; the title's rename pencil and the mark buttons sit above it.
           <div
             data-row=""
+            onContextMenu={(event) => {
+              if (!writer || saving) return;
+              event.preventDefault();
+              setEditing(row.root);
+            }}
             style={{
               position: "relative",
               display: "flex",
@@ -559,20 +564,6 @@ function ThreadsView({
                 >
                   {row.title}
                 </span>
-                {writer && (
-                  <span data-reveal="" style={{ flex: "none", pointerEvents: "auto" }}>
-                    <button
-                      type="button"
-                      style={{ ...iconButton, width: "1.5rem", height: "1.5rem" }}
-                      aria-label={`Rename ${row.title}`}
-                      title="Rename"
-                      disabled={!!saving}
-                      onClick={() => setEditing(row.root)}
-                    >
-                      <PencilIcon size={14} />
-                    </button>
-                  </span>
-                )}
               </span>
               <span className="text-caption text-subtle">
                 {names.get(row.channel) ?? "Conversation"} · {relativeTime(row.activeAt, now)}
@@ -616,6 +607,20 @@ function ThreadsView({
               </span>
             )}
             <span style={{ position: "relative", display: "flex", flex: "none" }}>
+              {writer && (
+                <span data-reveal="" style={{ marginInlineEnd: "var(--space-2)" }}>
+                  <button
+                    type="button"
+                    style={iconButton}
+                    aria-label={`Rename ${row.title}`}
+                    title="Rename (or right-click the row)"
+                    disabled={!!saving}
+                    onClick={() => setEditing(row.root)}
+                  >
+                    <PencilIcon />
+                  </button>
+                </span>
+              )}
               {unread > 0 && (
                 <span data-reveal="">
                   <button
