@@ -1,6 +1,6 @@
 // Shared thread titles: NIP-AR artifacts (kind 45010) in the thread's channel,
-// on the convention Buzz 0.x, the `buzz` CLI and the buzz-app threads branch
-// use, so a title set by any of them shows here and the other way round:
+// on the `buzz.thread-title` convention, so any client that follows it
+// shares the same names:
 // - `type` = TITLE_TYPE; `d` = UUIDv5(TITLE_NAMESPACE, "<type>:<lowercase
 //   root hex>"), so a thread has at most one title.
 // - tags `h` = channel, `root` = thread root, `title`; `content` = the title.
@@ -158,7 +158,7 @@ export async function staleChannels(
 
 /** Records reply times in place: a titled root (`titled`, keyed by
  * activityKey) keeps its newest reply second in `latest` and, when given,
- * the ids of the replies in that second in `ids` (Buzz 0.x's activity
+ * the ids of the replies in that second in `ids` (the activity
  * frontier, which done marks compare). Order-independent. Returns whether a
  * titled row's frontier changed. */
 export function noteReplies(
@@ -213,8 +213,7 @@ export function planTitle(head: Head | undefined, desired?: string): Plan {
     : { op: "update", prev: head.id };
 }
 
-/** The unsigned revision for `plan`, as Buzz 0.x's
- * `build_thread_title_revision` builds it. */
+/** The unsigned revision for `plan`. */
 export async function titleRevision(
   channel: string,
   root: string,

@@ -38,8 +38,7 @@ export type Mark = Readonly<{
   /** Milliseconds. */
   at: number;
   /** Done only: the thread's activity frontier when it was marked, the
-   * newest reply second and the reply ids in that second (Buzz 0.x's
-   * rule). Absent, activity after `at` reopens it. */
+   * newest reply second and the reply ids in that second. Absent, activity after `at` reopens it. */
   activityAt?: number;
   activityIds?: readonly string[];
 }>;

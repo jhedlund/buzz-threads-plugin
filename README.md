@@ -9,15 +9,23 @@ and keeping track of them.
   (and for how long), and pin threads or mark them done. A done thread comes
   back when something new happens in it.
 - **In the channel:** a thread's name shows under its first message and opens
-  the thread. Rename a thread from its tab (on Buzz builds with thread-tab names) or from the Threads page.
+  the thread. Name a thread with **Name thread…** in a message's menu, or
+  from the Threads page.
 - **Agents** get a `threads_title` tool and a short standing instruction to
   name threads they're asked into or start themselves.
 
-Names are shared with everyone in the channel. They use the same records as
-the `buzz` CLI and Buzz 0.x (`buzz.thread-title` artifacts), so names set
-there show here and the other way round. Pins and done marks are private:
-they live in one record in a private system channel only you are in, so they
-follow you across your devices.
+Names are shared with everyone in the channel, agents included. Pins and done
+marks are private: they live in one record in a private channel only you are
+in, so they follow you across your devices.
+
+## Thread tabs
+
+Showing a thread's name on its tab, and renaming a thread from its tab, needs a
+Buzz host change that isn't in stock Buzz yet: a plugin hook for thread tab
+labels, proposed upstream from
+[`feat/plugin-thread-tab-labels`](https://github.com/jhedlund/buzz-app/tree/feat/plugin-thread-tab-labels).
+The plugin checks for it. Without it, tabs show the thread's first line and
+everything else works as described above.
 
 ## Install
 
@@ -29,15 +37,12 @@ npm install
 npm run build
 ```
 
-If your Buzz build bundles the older "Named threads" plugin, turn that one
-off; running both shows every name twice.
-
 ## Develop
 
 ```sh
-npm test         # node --test on the title, marks and agent-tool modules
+npm test         # node --test on the title, marks, cache and agent-tool modules
 npm run typecheck
-npm run build    # one self-contained dist/plugin.js plus manifest.json
+npm run build    # dist/: one self-contained plugin.js, manifest.json and icon.png
 ```
 
 After the first install, rebuild and reload the plugin from Settings (or
