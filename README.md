@@ -14,6 +14,10 @@ and keeping track of them.
 - **Agents** get a `threads_title` tool and a short standing instruction to
   name threads they're asked into or start themselves.
 
+![The Threads page: a pinned thread, named threads across channels, and an agent working in one](docs/threads-page.png)
+
+![A channel with named threads, and a thread tab showing its name](docs/channel-and-tab.png)
+
 Names are shared with everyone in the channel, agents included. Pins and done
 marks are private: they live in one record in a private channel only you are
 in, so they follow you across your devices.
@@ -26,6 +30,8 @@ labels, proposed upstream from
 [`feat/plugin-thread-tab-labels`](https://github.com/jhedlund/buzz-app/tree/feat/plugin-thread-tab-labels).
 The plugin checks for it. Without it, tabs show the thread's first line and
 everything else works as described above.
+
+![Rename thread from its tab, saying who will see the name](docs/rename-thread.png)
 
 ## Install
 
