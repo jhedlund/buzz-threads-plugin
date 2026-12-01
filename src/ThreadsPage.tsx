@@ -737,7 +737,7 @@ function ThreadsView({
                 <p className="text-body-sm text-subtle">
                   {rows.length
                     ? "Choose All channels to see every named thread."
-                    : "Threads appear here once someone names them: use Name thread… in a message's menu, or ask an agent."}
+                    : "Threads appear here once someone names them: rename a thread's tab, or ask an agent."}
                 </p>
               </div>
             ) : (

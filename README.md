@@ -9,7 +9,7 @@ and keeping track of them.
   (and for how long), and pin threads or mark them done. A done thread comes
   back when something new happens in it.
 - **In the channel:** a thread's name shows under its first message and opens
-  the thread. Use **Name thread…** in a message's menu to name, rename or clear it.
+  the thread. Rename a thread from its tab (on Buzz builds with thread-tab names) or from the Threads page.
 - **Agents** get a `threads_title` tool and a short standing instruction to
   name threads they're asked into or start themselves.
 

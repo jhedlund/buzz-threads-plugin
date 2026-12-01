@@ -1,11 +1,11 @@
 // Threads: named threads for Buzz, as an installed plugin.
 import { INSTRUCTIONS, runTitleTool, TOOL_DESCRIPTION, TOOL_NAME, TOOL_SCHEMA } from "./agent.ts";
-import { NameThread, TitleChip } from "./channel.tsx";
+import { renameThread, TitleChip } from "./channel.tsx";
 import type { Context } from "./host.ts";
 import { bindReact, React } from "./react.ts";
 import { disposeStores, titleStore } from "./stores.ts";
 import { ThreadsBadge, ThreadsPage } from "./ThreadsPage.tsx";
-import { SCOPED_CSS, TagIcon } from "./ui.tsx";
+import { SCOPED_CSS } from "./ui.tsx";
 
 const PLUGIN_ID = "jhedlund.threads";
 
@@ -58,14 +58,8 @@ export function apply(ctx: Context) {
     title: "Thread name",
     label: (session, channelId, rootId) => titleStore(session).get(channelId, rootId)?.title,
     subscribe: (session, listener) => titleStore(session).subscribe(listener),
-  });
-
-  ctx.conversation.registerMessageAction({
-    id: "name-thread",
-    title: "Name thread…",
-    icon: TagIcon,
-    matches: (message) => !!message.channelId,
-    component: NameThread,
+    // Renaming a thread's tab renames the thread.
+    rename: (session, channelId, rootId, name) => renameThread(session, channelId, rootId, name),
   });
 
   ctx.agents.addTool({
