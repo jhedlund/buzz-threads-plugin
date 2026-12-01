@@ -38,6 +38,13 @@ export function ChannelFilter({
     button.current?.focus();
     if (choice) onChange(choice.value);
   };
+  // The highlighted choice stays in view as the keyboard moves it.
+  React.useEffect(() => {
+    if (!open) return;
+    list.current
+      ?.querySelector(`[id="${listId}-${active}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [open, active, listId]);
   const show = () => {
     setActive(Math.max(0, choices.findIndex((c) => c.value === value)));
     setOpen(true);

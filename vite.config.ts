@@ -1,5 +1,6 @@
 // From `buzzodz plugin init`: one self-contained ES module, classic JSX, no
 // runtime imports (React and every capability come from the injected ctx).
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import manifest from './manifest.json';
 
@@ -26,6 +27,8 @@ export default defineConfig({
       }
       if (!page.exports.includes('apply')) throw new Error('Export apply(ctx)');
       this.emitFile({ type: 'asset', fileName: 'manifest.json', source: JSON.stringify(manifest, null, 2) });
+      // Settings → Plugins shows an icon.png beside the manifest.
+      this.emitFile({ type: 'asset', fileName: 'icon.png', source: readFileSync('icon.png') });
     },
   }],
 });
