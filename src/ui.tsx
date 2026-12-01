@@ -154,6 +154,7 @@ export const SCOPED_CSS = `
 [data-jhedlund-threads] [data-row]:has(:focus-visible) [data-reveal] { opacity: 1; }
 @media (hover: none) { [data-jhedlund-threads] [data-reveal] { opacity: 1; } }
 [data-jhedlund-threads] [data-row]:hover { background: var(--surface-hover, rgba(127,127,127,.08)); }
+dialog[data-jhedlund-threads]::backdrop { background: rgba(0,0,0,.4); }
 [data-threads-dots] { display: inline-flex; gap: 2px; align-items: center; }
 [data-threads-dots] > span { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: jhedlund-threads-dot 1.2s infinite ease-in-out; }
 [data-threads-dots] > span:nth-child(2) { animation-delay: .15s; }

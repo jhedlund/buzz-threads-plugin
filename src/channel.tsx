@@ -124,56 +124,113 @@ export function NameThread({
     }
   };
 
-  if (!read || !writer)
-    return (
-      <div style={{ padding: "var(--space-2)" }}>
-        <p className="text-body-sm">This community connection can't name threads.</p>
-        <button type="button" onClick={close}>
-          Close
-        </button>
-      </div>
-    );
+  const canWrite = !!read && !!writer;
   return (
-    <form
-      style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)", padding: "var(--space-2)", minWidth: "min(24rem, 80vw)" }}
-      onSubmit={(event) => {
+    <Modal title="Name thread" close={close} busy={busy}>
+      {!canWrite ? (
+        <>
+          <p className="text-body-sm">This community connection can't name threads.</p>
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <button type="button" onClick={close}>
+              Close
+            </button>
+          </div>
+        </>
+      ) : (
+        <form
+          style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit(draft);
+          }}
+        >
+          <label className="text-body-sm" style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
+            Thread name
+            <input
+              value={draft}
+              autoFocus
+              disabled={busy}
+              maxLength={512}
+              placeholder="What is this thread about?"
+              onChange={(event) => setDraft(event.currentTarget.value)}
+            />
+          </label>
+          <span className="text-caption text-subtle">Everyone in this channel sees the name.</span>
+          {error && (
+            <p role="alert" className="text-body-sm" style={{ margin: 0 }}>
+              {error}
+            </p>
+          )}
+          <div style={{ display: "flex", gap: "var(--space-2)", justifyContent: "flex-end" }}>
+            {current && (
+              <button type="button" disabled={busy} onClick={() => void submit(undefined)}>
+                Clear name
+              </button>
+            )}
+            <button type="button" disabled={busy} onClick={close}>
+              Cancel
+            </button>
+            <button type="submit" disabled={busy || !draft.trim()}>
+              Save
+            </button>
+          </div>
+        </form>
+      )}
+    </Modal>
+  );
+}
+
+/** A modal of the browser's own <dialog>: the host mounts a message action's
+ * component in place and expects it to present itself (bundled actions use
+ * the design system's Dialog, which plugins can't import). showModal() puts
+ * it in the top layer with focus trapping; Escape and a backdrop click close
+ * it unless a save is running. */
+function Modal({
+  title,
+  close,
+  busy,
+  children,
+}: {
+  title: string;
+  close(): void;
+  busy: boolean;
+  children: React.ReactNode;
+}) {
+  const ref = React.useRef<HTMLDialogElement>(null);
+  const busyRef = React.useRef(busy);
+  busyRef.current = busy;
+  React.useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (!dialog.open) dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+    };
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-label={title}
+      data-jhedlund-threads=""
+      onCancel={(event) => {
         event.preventDefault();
-        void submit(draft);
+        if (!busyRef.current) close();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !busyRef.current) close();
+      }}
+      style={{
+        width: "min(28rem, calc(100vw - 2rem))",
+        padding: "var(--space-panel-inset, 1rem)",
+        border: "1px solid var(--border-default, rgba(127,127,127,.3))",
+        borderRadius: "var(--radius-dialog, 12px)",
+        background: "var(--surface-raised, var(--surface-default, Canvas))",
+        color: "var(--text-default, CanvasText)",
+        boxShadow: "var(--shadow-dialog, 0 12px 40px rgba(0,0,0,.35))",
       }}
     >
-      <label className="text-body-sm" style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
-        Thread name
-        <input
-          value={draft}
-          autoFocus
-          disabled={busy}
-          maxLength={512}
-          placeholder="What is this thread about?"
-          onChange={(event) => setDraft(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") close();
-          }}
-        />
-      </label>
-      <span className="text-caption text-subtle">Everyone in this channel sees the name.</span>
-      {error && (
-        <p role="alert" className="text-body-sm" style={{ margin: 0 }}>
-          {error}
-        </p>
-      )}
-      <div style={{ display: "flex", gap: "var(--space-2)", justifyContent: "flex-end" }}>
-        {current && (
-          <button type="button" disabled={busy} onClick={() => void submit(undefined)}>
-            Clear name
-          </button>
-        )}
-        <button type="button" disabled={busy} onClick={close}>
-          Cancel
-        </button>
-        <button type="submit" disabled={busy || !draft.trim()}>
-          Save
-        </button>
-      </div>
-    </form>
+      <h2 style={{ margin: "0 0 var(--space-2)", fontSize: "1rem" }}>{title}</h2>
+      {children}
+    </dialog>
   );
 }
