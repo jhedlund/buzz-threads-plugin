@@ -215,7 +215,7 @@ export type Context = Readonly<{
         note: string;
         save(session: RelaySession, channelId: string, rootId: string, name: string): Promise<void>;
       };
-    }): void;
+    }): { renames?: true } | void;
     registerMessageAction(action: {
       id: string;
       title: string;

@@ -14,6 +14,7 @@ import {
 } from "./marks.ts";
 import { React } from "./react.ts";
 import { relativeTime, workingDuration } from "./signals.ts";
+import { ChannelFilter } from "./ChannelFilter.tsx";
 import { readCache, writeCache, type PageCache } from "./cache.ts";
 import { activityStore, type Frontier, titleStore } from "./stores.ts";
 import { activityKey, normalizeTitle, type Row, writeTitle } from "./titles.ts";
@@ -707,17 +708,11 @@ function ThreadsView({
       ) : (
         <>
           <div style={{ display: "flex", alignItems: "center", gap: "var(--space-1)", padding: pad, flex: "none" }}>
-            <label className="text-body-sm" style={{ display: "flex", alignItems: "center", gap: "var(--space-1)" }}>
-              Channel
-              <select value={filter} onChange={(event) => setFilter(event.currentTarget.value)}>
-                <option value={ALL}>All channels</option>
-                {filterChannels.map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <ChannelFilter
+              value={filter}
+              choices={[{ value: ALL, label: "All channels" }, ...filterChannels]}
+              onChange={setFilter}
+            />
           </div>
           {error && (
             <p role="alert" className="text-body-sm" style={{ margin: 0, padding: pad }}>

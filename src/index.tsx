@@ -3,6 +3,7 @@ import { INSTRUCTIONS, runTitleTool, TOOL_DESCRIPTION, TOOL_NAME, TOOL_SCHEMA } 
 import { NameThread, renameThread, TitleChip } from "./channel.tsx";
 import type { Context } from "./host.ts";
 import { bindReact, React } from "./react.ts";
+import { THREADS_ICON } from "./icon.ts";
 import { disposeStores, titleStore } from "./stores.ts";
 import { ThreadsBadge, ThreadsPage } from "./ThreadsPage.tsx";
 import { SCOPED_CSS, TagIcon } from "./ui.tsx";
@@ -25,17 +26,33 @@ export function apply(ctx: Context) {
     return () => style.remove();
   });
 
+  // Hosts that take renames from a thread's tab (saying who sees the name)
+  // report it; elsewhere "Name thread…" in a message's menu stays.
+  const support = ctx.conversation.registerThreadLabel?.({
+    id: "thread-title",
+    title: "Thread name",
+    label: (session, channelId, rootId) => titleStore(session).get(channelId, rootId)?.title,
+    subscribe: (session, listener) => titleStore(session).subscribe(listener),
+    rename: {
+      label: "Rename thread",
+      note: "Everyone in this channel sees this name.",
+      save: (session, channelId, rootId, name) => renameThread(session, channelId, rootId, name),
+    },
+  });
+  const tabRenames = !!support && (support as { renames?: unknown }).renames === true;
+
   ctx.pages.register({
     id: "threads",
     title: "Threads",
     primary: true,
+    icon: THREADS_ICON,
     badge: () => <ThreadsBadge relay={relay} />,
     component: () => (
       <ThreadsPage
         relay={relay}
         navigation={navigation}
         renameHint={
-          ctx.conversation.registerThreadLabel
+          tabRenames
             ? "right-click a thread's tab and choose Rename thread"
             : "use Name thread… in a message's menu"
         }
@@ -63,21 +80,7 @@ export function apply(ctx: Context) {
   });
 
   // Thread tabs show the shared title on hosts that let plugins name them.
-  // Hosts that let plugins name thread tabs also take renames from the tab
-  // (saying who sees the name); older hosts get "Name thread…" instead.
-  if (ctx.conversation.registerThreadLabel)
-    ctx.conversation.registerThreadLabel({
-      id: "thread-title",
-      title: "Thread name",
-      label: (session, channelId, rootId) => titleStore(session).get(channelId, rootId)?.title,
-      subscribe: (session, listener) => titleStore(session).subscribe(listener),
-      rename: {
-        label: "Rename thread",
-        note: "Everyone in this channel sees this name.",
-        save: (session, channelId, rootId, name) => renameThread(session, channelId, rootId, name),
-      },
-    });
-  else
+  if (!tabRenames)
     ctx.conversation.registerMessageAction({
       id: "name-thread",
       title: "Name thread…",
