@@ -67,15 +67,9 @@ function MarksBar({
   return (
     <div
       data-jhedlund-threads=""
+      data-marks-bar=""
       role="group"
       aria-label={`Thread marks for ${title.title}`}
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "flex-end",
-        gap: "var(--space-1)",
-        padding: "0 var(--space-3) var(--space-1)",
-      }}
     >
       {error && (
         <span role="alert" className="text-caption text-subtle" style={{ marginInlineEnd: "auto" }}>

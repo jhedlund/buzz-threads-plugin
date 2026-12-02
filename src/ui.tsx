@@ -199,6 +199,19 @@ export const SCOPED_CSS = `
 [data-jhedlund-threads] [data-row]:has(:focus-visible) [data-reveal] { opacity: 1; }
 @media (hover: none) { [data-jhedlund-threads] [data-reveal] { opacity: 1; } }
 [data-jhedlund-threads] [data-row]:hover { background: var(--surface-hover, rgba(127,127,127,.08)); }
+/* The in-thread marks bar lines up with the composer below it: the host's
+   composer width and centering, full width in compact density, narrower
+   gutters on small windows. */
+[data-marks-bar] {
+  display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1);
+  box-sizing: border-box;
+  width: min(calc(100% - 2 * var(--space-4)), var(--buzz-message-width, 52rem));
+  margin: 0 auto var(--space-1);
+}
+:where(html[data-message-density="compact"]) [data-marks-bar] { width: calc(100% - 2 * var(--space-4)); }
+@media (max-width: 40.625rem) {
+  [data-marks-bar] { width: min(calc(100% - 2 * var(--space-3)), var(--buzz-message-width, 52rem)); }
+}
 dialog[data-jhedlund-threads]::backdrop { background: rgba(0,0,0,.4); }
 [data-threads-dots] { display: inline-flex; gap: 2px; align-items: center; }
 [data-threads-dots] > span { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: jhedlund-threads-dot 1.2s infinite ease-in-out; }
