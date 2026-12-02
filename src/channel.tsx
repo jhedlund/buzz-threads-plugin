@@ -72,16 +72,18 @@ function MarkedChip({
   const state = useThreadMarkState(session, viewer, channel, root, title);
   // This chip's own failed write; the shared marks error would show on
   // every chip at once.
-  const [failure, setFailure] = React.useState<string>();
+  // Per toggle, so one toggle's success can't clear the other's failure.
+  const [failures, setFailures] = React.useState<{ pins?: string; done?: string }>({});
   if (!state.ready) return <Chip title={title.title} openThread={openThread} />;
   const { pinned, activityReady } = state;
   // A done mark can't be trusted before this thread's replies are read: one
   // read on another device may have reopened it.
   const done = state.done && activityReady;
-  const run = (toggle: () => Promise<string | undefined>) => {
-    setFailure(undefined);
-    void toggle().then(setFailure);
+  const run = (kind: "pins" | "done", toggle: () => Promise<string | undefined>) => {
+    setFailures((f) => ({ ...f, [kind]: undefined }));
+    void toggle().then((failure) => setFailures((f) => ({ ...f, [kind]: failure })));
   };
+  const failure = [failures.done, failures.pins].filter(Boolean).join("; ");
   return (
     <Chip title={title.title} openThread={openThread} pinned={pinned} done={done}>
       {/* Beside the title, not in it, so revealing them never moves it. */}
@@ -104,7 +106,7 @@ function MarkedChip({
           }
           disabled={!activityReady}
           icon={done ? <CheckCircleFilledIcon /> : <CheckCircleIcon />}
-          onClick={() => run(state.toggleDone)}
+          onClick={() => run("done", state.toggleDone)}
         />
         <MarkButton
           iconOnly
@@ -112,7 +114,7 @@ function MarkedChip({
           label={pinned ? "Pinned" : "Pin"}
           hint={pinned ? "Pinned — click to unpin" : "Pin this thread"}
           icon={pinned ? <PinFilledIcon /> : <PinIcon />}
-          onClick={() => run(state.togglePin)}
+          onClick={() => run("pins", state.togglePin)}
         />
       </span>
       {failure && (
