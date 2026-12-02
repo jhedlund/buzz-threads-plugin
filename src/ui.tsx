@@ -165,12 +165,20 @@ export const PencilIcon = svg(["M4 20h4L19 9l-4-4L4 16z", "M13.5 6.5l4 4"]);
 export const PinIcon = svg(["M9 4h6l-1 6 4 4H6l4-4z", "M12 14v6"]);
 export const PinFilledIcon = svg(["M9 4h6l-1 6 4 4H6l4-4z", "M12 14v6"], true);
 export const CheckCircleIcon = svg(["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M8 12l3 3 5-6"]);
+/** A filled disc with the check cut out of it, so whatever is behind the
+ * icon shows through the check on any theme or surface. */
 export const CheckCircleFilledIcon = function Filled(props: { size?: number }) {
   const size = props.size ?? 16;
+  // Many render at once: each needs its own mask id, and useId's colons
+  // aren't safe inside url(#…).
+  const mask = `jhedlund-threads-check-${React.useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <circle cx="12" cy="12" r="9.5" fill="currentColor" />
-      <path d="M8 12l3 3 5-6" fill="none" stroke="var(--surface-default, #fff)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <mask id={mask}>
+        <circle cx="12" cy="12" r="9.5" fill="white" />
+        <path d="M8 12l3 3 5-6" fill="none" stroke="black" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+      </mask>
+      <circle cx="12" cy="12" r="9.5" fill="currentColor" mask={`url(#${mask})`} />
     </svg>
   );
 };
