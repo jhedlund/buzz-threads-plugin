@@ -70,8 +70,18 @@ function MarkedChip({
   openThread: () => boolean;
 }) {
   const state = useThreadMarkState(session, viewer, channel, root, title);
+  // This chip's own failed write; the shared marks error would show on
+  // every chip at once.
+  const [failure, setFailure] = React.useState<string>();
   if (!state.ready) return <Chip title={title.title} openThread={openThread} />;
-  const { pinned, done, activityReady } = state;
+  const { pinned, activityReady } = state;
+  // A done mark can't be trusted before this thread's replies are read: one
+  // read on another device may have reopened it.
+  const done = state.done && activityReady;
+  const run = (toggle: () => Promise<string | undefined>) => {
+    setFailure(undefined);
+    void toggle().then(setFailure);
+  };
   return (
     <Chip title={title.title} openThread={openThread} pinned={pinned} done={done}>
       {/* Beside the title, not in it, so revealing them never moves it. */}
@@ -86,15 +96,15 @@ function MarkedChip({
           on={done}
           label={done ? "Done" : "Mark done"}
           hint={
-            done
-              ? "Done — click to reopen"
-              : activityReady
-                ? "Mark this thread done"
-                : "Loading the thread's replies…"
+            !activityReady
+              ? "Loading the thread's replies…"
+              : done
+                ? "Done — click to reopen"
+                : "Mark this thread done"
           }
-          disabled={!done && !activityReady}
+          disabled={!activityReady}
           icon={done ? <CheckCircleFilledIcon /> : <CheckCircleIcon />}
-          onClick={state.toggleDone}
+          onClick={() => run(state.toggleDone)}
         />
         <MarkButton
           iconOnly
@@ -102,9 +112,14 @@ function MarkedChip({
           label={pinned ? "Pinned" : "Pin"}
           hint={pinned ? "Pinned — click to unpin" : "Pin this thread"}
           icon={pinned ? <PinFilledIcon /> : <PinIcon />}
-          onClick={state.togglePin}
+          onClick={() => run(state.togglePin)}
         />
       </span>
+      {failure && (
+        <span role="alert" data-chip-error="" title={failure} className="text-caption text-subtle">
+          Couldn't save: {failure}
+        </span>
+      )}
     </Chip>
   );
 }

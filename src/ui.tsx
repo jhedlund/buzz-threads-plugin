@@ -242,6 +242,8 @@ dialog[data-jhedlund-threads]::backdrop { background: rgba(0,0,0,.4); }
 [data-jhedlund-threads][data-thread-chip] [data-row]:hover { background: none; }
 [data-jhedlund-threads] [data-chip-marks] { display: inline-flex; flex: none; }
 [data-viewer-message] [data-jhedlund-threads] [data-chip-marks] { order: -1; }
+[data-jhedlund-threads] [data-chip-error] { padding-inline: var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+[data-viewer-message] [data-jhedlund-threads] [data-chip-error] { order: -2; }
 /* Trial: a done thread's title dimmed in the channel. */
 [data-jhedlund-threads][data-thread-chip][data-done] [data-chip-title] { opacity: .6; }
 `;

@@ -38,8 +38,9 @@ export type MarksState = Readonly<{
    * the store channel and looks for a store created elsewhere. */
   subscribe(listener: () => void): () => void;
   reload(): void;
-  /** Shows `change` at once and queues its write. */
-  mark(change: MarkChange): void;
+  /** Shows `change` at once and queues its write. Resolves with why the
+   * write failed (the change is then dropped), or undefined once saved. */
+  mark(change: MarkChange): Promise<string | undefined>;
   /** A cached record to show until the first read, when nothing is held. */
   seed(cached: { channel?: string | undefined; marks: Marks } | undefined): void;
   dispose(): void;
@@ -213,23 +214,25 @@ export function createMarksState(
       load(true);
     },
     mark(change) {
-      if (disposed) return;
+      if (disposed) return Promise.resolve(undefined);
       error = undefined;
       loadError = false;
       pending = [...pending, change];
       publish();
+      let failure: string | undefined;
       enqueue(async () => {
         try {
           keep(await store.write(change, signal()));
         } catch (cause) {
           if (disposed) return;
-          error = message(cause);
+          error = failure = message(cause);
           await store.load(signal()).then(keep).catch(() => {});
         } finally {
           pending = pending.filter((c) => c !== change);
           if (!disposed) publish();
         }
       });
+      return queue.then(() => failure);
     },
     seed(cached) {
       if (saved || !cached) return;

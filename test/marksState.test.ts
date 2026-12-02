@@ -119,10 +119,11 @@ describe("shared marks state", () => {
     assert.equal(state.snapshot().settled, true);
     assert.equal(fake.counts.reads, 1, "one read for both watchers");
 
-    state.mark(markChange("pins", { root: A, channel: CH, activeAt: 5 }, true, undefined, 1));
+    const written = state.mark(markChange("pins", { root: A, channel: CH, activeAt: 5 }, true, undefined, 1));
     assert.ok(state.snapshot().marks?.pins[A], "shown before the write lands");
     assert.ok(page > 0 && page === thread);
     await settle();
+    assert.equal(await written, undefined, "a saved change reports no failure");
     assert.equal(fake.counts.writes, 1);
     const saved = state.snapshot().saved;
     assert.ok(saved?.parsed.status === "ok" && saved.parsed.marks.pins[A]);
@@ -134,10 +135,11 @@ describe("shared marks state", () => {
     const state = createMarksState(fake.session, VIEWER, fakeTimers().timers);
     state.subscribe(() => {});
     await settle();
-    state.mark(markChange("pins", { root: A, channel: CH, activeAt: 5 }, true));
+    const failure = state.mark(markChange("pins", { root: A, channel: CH, activeAt: 5 }, true));
     await settle();
     assert.equal(state.snapshot().marks?.pins[A], undefined);
     assert.equal(state.snapshot().error, "relay said no");
+    assert.equal(await failure, "relay said no", "the caller learns its own write failed");
   });
 
   it("reads again on watch only once it has gone stale", async () => {
