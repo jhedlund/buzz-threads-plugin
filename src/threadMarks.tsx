@@ -1,9 +1,9 @@
 // Inside a named thread, above its composer: pin it or mark it done without
 // going back to the Threads page, and see whether it already is.
 import type { RelaySession } from "./host.ts";
-import { isDone } from "./marks.ts";
-import { markChange } from "./marksState.ts";
+import { markChange, threadMarkState } from "./marksState.ts";
 import { React } from "./react.ts";
+import type { ThreadTitle } from "./titles.ts";
 import {
   CheckCircleFilledIcon,
   CheckCircleIcon,
@@ -38,6 +38,42 @@ export function ThreadMarks({
   );
 }
 
+/** A named thread's pinned and done state for this viewer, and the changes
+ * that toggle them. `ready` is false while there are no marks to show (none
+ * read yet, or a record this viewer can't change) or the thread is unnamed. */
+export function useThreadMarkState(
+  session: RelaySession,
+  viewer: string,
+  channel: string,
+  root: string,
+  title: ThreadTitle | undefined,
+) {
+  const { marks, mark, readOnly, error } = useMarks(session, viewer);
+  const { frontier, unread } = useThreadActivity(session, channel, root);
+  // A done mark keeps the activity seen when it was set: until this thread's
+  // replies are read (a failed read is retried), it could miss a reply and
+  // reopen the thread later with nothing new in it.
+  const activityReady = useThreadActivityKnown(session, channel, root);
+  if (!title || !marks || readOnly)
+    return { ready: false as const, pinned: false, done: false, activityReady, error };
+  const { pinned, done, activeAt } = threadMarkState(
+    marks,
+    { root, channel, titledAt: title.updatedAt },
+    frontier,
+    unread,
+  );
+  const thread = { root, channel, activeAt };
+  return {
+    ready: true as const,
+    pinned,
+    done,
+    activityReady,
+    error,
+    togglePin: () => mark(markChange("pins", thread, !pinned)),
+    toggleDone: () => mark(markChange("done", thread, !done, frontier)),
+  };
+}
+
 function MarksBar({
   session,
   viewer,
@@ -50,20 +86,9 @@ function MarksBar({
   root: string;
 }) {
   const title = useTitle(session, channel, root);
-  const { marks, mark, readOnly, error } = useMarks(session, viewer);
-  const { frontier, unread } = useThreadActivity(session, channel, root);
-  // A done mark keeps the activity seen when it was set: until this thread's
-  // replies are read (a failed read is retried), it could miss a reply and
-  // reopen the thread later with nothing new in it.
-  const activityReady = useThreadActivityKnown(session, channel, root);
-  if (!title || !marks || readOnly) return null;
-  // The same rule the page groups by: a title change counts as activity, and
-  // replies in the newest second count only when that second is a reply's.
-  const activeAt = Math.max(title.updatedAt, frontier?.at ?? 0);
-  const thread = { root, channel, activeAt };
-  const pinned = !!marks.pins[root];
-  const done =
-    !unread && isDone(marks.done[root], activeAt, frontier?.at === activeAt ? frontier.ids : []);
+  const state = useThreadMarkState(session, viewer, channel, root, title);
+  if (!title || !state.ready) return null;
+  const { pinned, done, activityReady, error } = state;
   return (
     <div
       data-jhedlund-threads=""
@@ -88,14 +113,14 @@ function MarksBar({
         }
         disabled={!done && !activityReady}
         icon={done ? <CheckCircleFilledIcon /> : <CheckCircleIcon />}
-        onClick={() => mark(markChange("done", thread, !done, frontier))}
+        onClick={state.toggleDone}
       />
       <MarkButton
         on={pinned}
         label={pinned ? "Pinned" : "Pin"}
         hint={pinned ? "Pinned — click to unpin" : "Pin this thread"}
         icon={pinned ? <PinFilledIcon /> : <PinIcon />}
-        onClick={() => mark(markChange("pins", thread, !pinned))}
+        onClick={state.togglePin}
       />
     </div>
   );

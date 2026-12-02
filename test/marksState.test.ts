@@ -6,6 +6,7 @@ import {
   createMarksState,
   markChange,
   STALE_MS,
+  threadMarkState,
   type Timers,
 } from "../src/marksState.ts";
 import { newestFrontier } from "../src/stores.ts";
@@ -260,6 +261,51 @@ describe("newestFrontier", () => {
     assert.deepEqual(newestFrontier([{ at: 2, ids: ["y"] }, undefined, { at: 2, ids: ["x", "y"] }]), {
       at: 2,
       ids: ["x", "y"],
+    });
+  });
+});
+
+describe("threadMarkState", () => {
+  const thread = { root: A, channel: CH, titledAt: 100 };
+  const frontier = { at: 200, ids: ["r1"] };
+  const doneAt = (seen: { at: number; ids: readonly string[] } | undefined) =>
+    applyChange(
+      NO_MARKS,
+      markChange("done", { root: A, channel: CH, activeAt: seen?.at ?? 100 }, true, seen, 300_000),
+    );
+
+  it("is done while nothing happened since the mark", () => {
+    assert.deepEqual(threadMarkState(doneAt(frontier), thread, frontier, 0), {
+      pinned: false,
+      done: true,
+      activeAt: 200,
+    });
+  });
+
+  it("reopens on a newer reply, in a later second or the same one", () => {
+    const marks = doneAt(frontier);
+    assert.equal(threadMarkState(marks, thread, { at: 201, ids: ["r2"] }, 0).done, false);
+    assert.equal(threadMarkState(marks, thread, { at: 200, ids: ["r1", "r2"] }, 0).done, false);
+  });
+
+  it("reopens on a rename after the mark", () => {
+    const marks = doneAt(frontier);
+    assert.equal(threadMarkState(marks, { ...thread, titledAt: 250 }, frontier, 0).done, false);
+  });
+
+  it("stays open while a reply is unread", () => {
+    assert.equal(threadMarkState(doneAt(frontier), thread, frontier, 1).done, false);
+  });
+
+  it("reports pins apart from done", () => {
+    const marks = applyChange(
+      NO_MARKS,
+      markChange("pins", { root: A, channel: CH, activeAt: 100 }, true),
+    );
+    assert.deepEqual(threadMarkState(marks, thread, undefined, 0), {
+      pinned: true,
+      done: false,
+      activeAt: 100,
     });
   });
 });

@@ -6,12 +6,13 @@
 import type { RelaySession } from "./host.ts";
 import {
   applyChange,
+  isDone,
   type MarkChange,
   type Marks,
   marksStore,
   type Saved,
 } from "./marks.ts";
-import { retryDelay } from "./stores.ts";
+import { type Frontier, retryDelay } from "./stores.ts";
 
 /** How often a watched state looks for a marks store another device created. */
 export const STORE_LOOKUP_MS = 60_000;
@@ -294,4 +295,21 @@ export function markChange(
         activityIds: seen?.at === thread.activeAt ? seen.ids : [],
       }),
   };
+}
+
+/** One titled thread's marks as the Threads page groups it: a title change
+ * counts as activity, and replies in the newest second count only when that
+ * second is a reply's; an unread reply keeps it open. */
+export function threadMarkState(
+  marks: Marks,
+  thread: Readonly<{ root: string; channel: string; titledAt: number }>,
+  frontier: Frontier | undefined,
+  unread: number,
+) {
+  const activeAt = Math.max(thread.titledAt, frontier?.at ?? 0);
+  const pinned = !!marks.pins[thread.root];
+  const done =
+    !unread &&
+    isDone(marks.done[thread.root], activeAt, frontier?.at === activeAt ? frontier.ids : []);
+  return { pinned, done, activeAt };
 }
