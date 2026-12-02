@@ -354,6 +354,9 @@ function ThreadsView({
     const pinned = !!marks?.pins[row.root];
     const unread = unreadOf(row);
     const done = !unread && isDone(marks?.done[row.root], row.activeAt, idsAt(row));
+    // As in a thread: no done change until this row's replies are read, so a
+    // new mark can't miss a reply and a lapsed one isn't cleared blind.
+    const repliesRead = activityStore(session).known(row.channel, row.root);
     const work = signals.working.get(activityKey(row.channel, row.root));
     const workLabel =
       work &&
@@ -507,10 +510,11 @@ function ThreadsView({
                 <span data-reveal={done ? undefined : ""}>
                   <button
                     type="button"
-                    style={iconButton}
+                    style={repliesRead ? iconButton : { ...iconButton, cursor: "default", opacity: 0.5 }}
                     aria-label={`${done ? "Reopen" : "Mark done"} ${row.title}`}
                     aria-pressed={done}
-                    title={done ? "Reopen" : "Mark done"}
+                    title={repliesRead ? (done ? "Reopen" : "Mark done") : "Loading the thread's replies…"}
+                    disabled={!repliesRead}
                     onClick={() =>
                       marksState.mark(markChange("done", row, !done, frontierOf(row.channel, row.root)))
                     }

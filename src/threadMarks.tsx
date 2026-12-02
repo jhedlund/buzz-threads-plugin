@@ -50,18 +50,20 @@ export function useThreadMarkState(
 ) {
   const { marks, mark, readOnly, error } = useMarks(session, viewer);
   const { frontier, unread } = useThreadActivity(session, channel, root);
-  // A done mark keeps the activity seen when it was set: until this thread's
-  // replies are read (a failed read is retried), it could miss a reply and
-  // reopen the thread later with nothing new in it.
+  // Until this thread's replies are read (a failed read is retried), done is
+  // unknown: a saved mark may have lapsed on a reply read elsewhere, and a
+  // new mark could miss a reply and reopen the thread later with nothing new
+  // in it. So done reads false, and callers disable its toggle, until then.
   const activityReady = useThreadActivityKnown(session, channel, root);
   if (!title || !marks || readOnly)
     return { ready: false as const, pinned: false, done: false, activityReady, error };
-  const { pinned, done, activeAt } = threadMarkState(
+  const { pinned, done: marked, activeAt } = threadMarkState(
     marks,
     { root, channel, titledAt: title.updatedAt },
     frontier,
     unread,
   );
+  const done = marked && activityReady;
   const thread = { root, channel, activeAt };
   return {
     ready: true as const,
@@ -105,13 +107,13 @@ function MarksBar({
         on={done}
         label={done ? "Done" : "Mark done"}
         hint={
-          done
-            ? "Done — click to reopen"
-            : activityReady
-              ? "Mark this thread done"
-              : "Loading the thread's replies…"
+          !activityReady
+            ? "Loading the thread's replies…"
+            : done
+              ? "Done — click to reopen"
+              : "Mark this thread done"
         }
-        disabled={!done && !activityReady}
+        disabled={!activityReady}
         icon={done ? <CheckCircleFilledIcon /> : <CheckCircleIcon />}
         onClick={state.toggleDone}
       />

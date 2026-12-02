@@ -70,15 +70,11 @@ function MarkedChip({
   openThread: () => boolean;
 }) {
   const state = useThreadMarkState(session, viewer, channel, root, title);
-  // This chip's own failed write; the shared marks error would show on
-  // every chip at once.
-  // Per toggle, so one toggle's success can't clear the other's failure.
+  // This chip's own failed writes, per toggle: the shared marks error would
+  // show on every chip, and one toggle's success mustn't clear the other's.
   const [failures, setFailures] = React.useState<{ pins?: string; done?: string }>({});
   if (!state.ready) return <Chip title={title.title} openThread={openThread} />;
-  const { pinned, activityReady } = state;
-  // A done mark can't be trusted before this thread's replies are read: one
-  // read on another device may have reopened it.
-  const done = state.done && activityReady;
+  const { pinned, done, activityReady } = state;
   const run = (kind: "pins" | "done", toggle: () => Promise<string | undefined>) => {
     setFailures((f) => ({ ...f, [kind]: undefined }));
     void toggle().then((failure) => setFailures((f) => ({ ...f, [kind]: failure })));
