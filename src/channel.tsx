@@ -4,14 +4,23 @@
 import type { ChannelMessage, RelaySession } from "./host.ts";
 import { React } from "./react.ts";
 import { titleStore } from "./stores.ts";
-import { normalizeTitle, TitleConflict, writeTitle } from "./titles.ts";
-import { ThreadIcon, useTitle } from "./ui.tsx";
+import { MarkButton, useThreadMarkState } from "./threadMarks.tsx";
+import { normalizeTitle, type ThreadTitle, TitleConflict, writeTitle } from "./titles.ts";
+import {
+  CheckCircleFilledIcon,
+  CheckCircleIcon,
+  PinFilledIcon,
+  PinIcon,
+  ThreadIcon,
+  useTitle,
+} from "./ui.tsx";
 
 const rootOf = (message: ChannelMessage) =>
   (message.threadRootId ?? message.id).toLowerCase();
 
-/** A thread root's title on its timeline row. Nothing inside the thread
- * (no openThread there), where its tab already carries the name. */
+/** A thread root's title on its timeline row, on the side of the message's
+ * replies row. Nothing inside the thread (no openThread there), where its
+ * tab already carries the name. */
 export function TitleChip({
   session,
   channelId,
@@ -29,38 +38,134 @@ export function TitleChip({
       : "";
   const title = useTitle(session, channelId, root);
   if (!root || !title || !openThread) return null;
+  const viewer = session.viewer;
+  // Marks hooks run only for a titled root, and only where marks can be set.
+  return viewer && session.configArtifactWriter ? (
+    <MarkedChip
+      session={session}
+      viewer={viewer}
+      channel={channelId}
+      root={root.toLowerCase()}
+      title={title}
+      openThread={openThread}
+    />
+  ) : (
+    <Chip title={title.title} openThread={openThread} />
+  );
+}
+
+function MarkedChip({
+  session,
+  viewer,
+  channel,
+  root,
+  title,
+  openThread,
+}: {
+  session: RelaySession;
+  viewer: string;
+  channel: string;
+  root: string;
+  title: ThreadTitle;
+  openThread: () => boolean;
+}) {
+  const state = useThreadMarkState(session, viewer, channel, root, title);
+  if (!state.ready) return <Chip title={title.title} openThread={openThread} />;
+  const { pinned, done, activityReady } = state;
   return (
-    <button
-      type="button"
-      aria-label={`Open thread: ${title.title}`}
-      title={title.title}
-      onClick={() => openThread()}
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: "var(--space-1)",
-        maxWidth: "100%",
-        padding: "2px var(--space-2)",
-        border: "none",
-        borderRadius: "var(--radius-control, 6px)",
-        background: "transparent",
-        color: "var(--text-subtle)",
-        cursor: "pointer",
-      }}
-    >
-      <ThreadIcon size={16} />
+    <Chip title={title.title} openThread={openThread} pinned={pinned} done={done}>
+      {/* Beside the title, not in it, so revealing them never moves it. */}
       <span
-        className="text-body-sm"
-        style={{
-          maxWidth: "min(60ch, 60vw)",
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          whiteSpace: "nowrap",
-        }}
+        data-reveal=""
+        data-chip-marks=""
+        role="group"
+        aria-label={`Thread marks for ${title.title}`}
       >
-        {title.title}
+        <MarkButton
+          iconOnly
+          on={done}
+          label={done ? "Done" : "Mark done"}
+          hint={
+            done
+              ? "Done — click to reopen"
+              : activityReady
+                ? "Mark this thread done"
+                : "Loading the thread's replies…"
+          }
+          disabled={!done && !activityReady}
+          icon={done ? <CheckCircleFilledIcon /> : <CheckCircleIcon />}
+          onClick={state.toggleDone}
+        />
+        <MarkButton
+          iconOnly
+          on={pinned}
+          label={pinned ? "Pinned" : "Pin"}
+          hint={pinned ? "Pinned — click to unpin" : "Pin this thread"}
+          icon={pinned ? <PinFilledIcon /> : <PinIcon />}
+          onClick={state.togglePin}
+        />
       </span>
-    </button>
+    </Chip>
+  );
+}
+
+/** The title row: the button that opens the thread, led by the thread's
+ * pinned and done state, then the toggles when there are any. */
+function Chip({
+  title,
+  openThread,
+  pinned = false,
+  done = false,
+  children,
+}: {
+  title: string;
+  openThread: () => boolean;
+  pinned?: boolean;
+  done?: boolean;
+  children?: React.ReactNode;
+}) {
+  const state = [pinned && "pinned", done && "done"].filter(Boolean).join(", ");
+  return (
+    <div data-jhedlund-threads="" data-thread-chip="" data-done={done ? "" : undefined}>
+      <div data-row="">
+        <button
+          type="button"
+          aria-label={`Open thread: ${title}${state ? `, ${state}` : ""}`}
+          title={title}
+          onClick={() => openThread()}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "var(--space-1)",
+            minWidth: 0,
+            maxWidth: "100%",
+            padding: "2px var(--space-2)",
+            border: "none",
+            borderRadius: "var(--radius-control, 6px)",
+            background: "transparent",
+            color: "var(--text-subtle)",
+            cursor: "pointer",
+          }}
+        >
+          {pinned && <PinFilledIcon size={16} />}
+          {done && <CheckCircleFilledIcon size={16} />}
+          {!pinned && !done && <ThreadIcon size={16} />}
+          <span
+            data-chip-title=""
+            className="text-body-sm"
+            style={{
+              maxWidth: "min(60ch, 60vw)",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {title}
+          </span>
+        </button>
+        {children}
+      </div>
+    </div>
   );
 }
 

@@ -126,12 +126,14 @@ function MarksBar({
   );
 }
 
-function MarkButton({
+/** A pin or done toggle; `iconOnly` keeps the label for screen readers. */
+export function MarkButton({
   on,
   label,
   hint,
   icon,
   disabled,
+  iconOnly,
   onClick,
 }: {
   on: boolean;
@@ -139,6 +141,7 @@ function MarkButton({
   hint: string;
   icon: React.ReactNode;
   disabled?: boolean;
+  iconOnly?: boolean;
   onClick(): void;
 }) {
   return (
@@ -146,6 +149,7 @@ function MarkButton({
       type="button"
       className="text-caption"
       aria-pressed={on}
+      aria-label={iconOnly ? label : undefined}
       title={hint}
       disabled={disabled}
       onClick={onClick}
@@ -154,7 +158,7 @@ function MarkButton({
         alignItems: "center",
         gap: "var(--space-1)",
         height: "1.5rem",
-        padding: "0 var(--space-2)",
+        padding: iconOnly ? "0 var(--space-1)" : "0 var(--space-2)",
         border: "none",
         borderRadius: "var(--radius-control, 6px)",
         background: on ? "var(--surface-selected, rgba(127,127,127,.15))" : "transparent",
@@ -164,7 +168,7 @@ function MarkButton({
       }}
     >
       {icon}
-      {label}
+      {!iconOnly && label}
     </button>
   );
 }

@@ -233,4 +233,15 @@ dialog[data-jhedlund-threads]::backdrop { background: rgba(0,0,0,.4); }
 [data-threads-dots] > span:nth-child(3) { animation-delay: .3s; }
 @keyframes jhedlund-threads-dot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { [data-threads-dots] > span { animation: none; opacity: .6; } }
+/* The timeline title chip sits on its message's side, like the host's
+   replies row (right under your own messages), with its pin and done toggles
+   on the outer side so revealing them never moves the title. */
+[data-jhedlund-threads][data-thread-chip] { display: flex; max-width: 100%; align-self: flex-start; }
+[data-viewer-message] [data-jhedlund-threads][data-thread-chip] { align-self: flex-end; margin-inline-end: var(--space-3); }
+[data-jhedlund-threads][data-thread-chip] > [data-row] { display: flex; align-items: center; min-width: 0; max-width: 100%; }
+[data-jhedlund-threads][data-thread-chip] [data-row]:hover { background: none; }
+[data-jhedlund-threads] [data-chip-marks] { display: inline-flex; flex: none; }
+[data-viewer-message] [data-jhedlund-threads] [data-chip-marks] { order: -1; }
+/* Trial: a done thread's title dimmed in the channel. */
+[data-jhedlund-threads][data-thread-chip][data-done] [data-chip-title] { opacity: .6; }
 `;

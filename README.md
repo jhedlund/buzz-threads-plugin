@@ -10,9 +10,11 @@ and keeping track of them.
   on top as one-line rows; past ten, the quietest fold behind a "more pinned"
   row, and a pin with unread replies or a working agent always shows. A done
   thread comes back when something new happens in it.
-- **In the channel:** a thread's name shows under its first message and opens
-  the thread. Name a thread with **Name thread…** in a message's menu, or
-  from the Threads page.
+- **In the channel:** a thread's name shows under its first message, on the
+  same side as its replies, and opens the thread. A pin or check in front
+  shows it's pinned or done (a done thread's name is dimmed); hover the name
+  to pin it or mark it done there. Name a thread with **Name thread…** in a
+  message's menu, or from the Threads page.
 - **Inside a named thread:** **Pin** and **Mark done** sit above its reply box
   and show whether the thread is already pinned or done, so you can file it
   without going back to the Threads page.
@@ -20,6 +22,8 @@ and keeping track of them.
   name threads they're asked into or start themselves.
 
 ![The Threads page: one-line pinned threads with the rest folded behind "more pinned", then named threads across channels with unread counts and an agent working in one](docs/threads-page.png)
+
+![Named threads in a channel: names on the side of their replies, pinned and done ones marked, and the pin and done toggles beside a hovered name](docs/channel-titles.png)
 
 ![A channel with named threads, and a thread tab showing its name](docs/channel-and-tab.png)
 
