@@ -3,7 +3,7 @@
 // and pinned and done groups. Ported from buzz-app's ThreadsPage.tsx
 // (threads branch) onto host classes and tokens.
 import type { Navigation, RelayData, RelaySession } from "./host.ts";
-import { capPinned, isDone, partition } from "./marks.ts";
+import { capPinned, isDone, partition, PIN_LIMIT } from "./marks.ts";
 import { markChange } from "./marksState.ts";
 import { React } from "./react.ts";
 import { relativeTime, workingDuration } from "./signals.ts";
@@ -577,6 +577,11 @@ function ThreadsView({
       signals.working.has(activityKey(r.channel, r.root)),
   );
   const pinnedShown = pinsExpanded ? groups.pinned : folded.shown;
+  // Expanded, the toggle stays while there are enough pins to fold at all,
+  // even if kept rows mean folding would hide nothing right now: otherwise
+  // the saved "expanded" choice could lose the control that undoes it.
+  const showFold =
+    folded.hidden > 0 || (pinsExpanded && groups.pinned.length > PIN_LIMIT + 1);
   const titleInset = canMark ? TITLE_INSET : "var(--space-2)";
   const list = (label: string, items: readonly Row[], compact = false) => (
     <ul aria-label={label} style={{ margin: 0, padding: 0 }}>
@@ -633,7 +638,7 @@ function ThreadsView({
             ) : (
               <>
                 {groups.pinned.length > 0 && list("Pinned threads", pinnedShown, true)}
-                {folded.hidden > 0 && (
+                {showFold && (
                   // Lines its caret up with the titles: the Done toggle's own
                   // padding supplies the row gap.
                   <button
