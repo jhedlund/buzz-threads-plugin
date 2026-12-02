@@ -16,7 +16,8 @@ const STORE_ID = "33333333-3333-4333-8333-333333333333";
 const VIEWER = "f".repeat(64);
 
 /** A relay holding one marks record in an existing store channel. */
-function fakeSession(options: { failWrites?: boolean } = {}) {
+function fakeSession(options: { failWrites?: boolean; failReads?: number } = {}) {
+  let failReads = options.failReads ?? 0;
   let head: NostrEvent | undefined = {
     id: "h0",
     pubkey: VIEWER,
@@ -34,6 +35,10 @@ function fakeSession(options: { failWrites?: boolean } = {}) {
   const session = {
     async snapshotRead(filters: readonly Record<string, unknown>[]) {
       counts.reads++;
+      if (failReads > 0) {
+        failReads--;
+        throw new Error("relay unreachable");
+      }
       const d = (filters[0]?.["#d"] as string[])[0]!;
       return head ? [{ ...head, tags: [...head.tags.filter((t) => t[0] !== "d"), ["d", d]] }] : [];
     },
@@ -165,6 +170,55 @@ describe("shared marks state", () => {
     assert.ok(state.snapshot().marks?.done[A]);
     stop();
     assert.equal(fake.followers.length, 0);
+  });
+
+  it("retries a failed first read while watched, and clears its error", async () => {
+    const fake = fakeSession({ failReads: 2 });
+    const clock = fakeTimers();
+    const state = createMarksState(fake.session, VIEWER, clock.timers);
+    state.subscribe(() => {});
+    await settle();
+    assert.equal(state.snapshot().marks, undefined);
+    assert.equal(state.snapshot().error, "relay unreachable");
+    clock.advance(30_000);
+    await settle();
+    clock.advance(30_000);
+    await settle();
+    assert.equal(fake.counts.reads, 3);
+    assert.ok(state.snapshot().marks, "marks arrive once the relay is back");
+    assert.equal(state.snapshot().error, undefined);
+    clock.advance(10 * 60_000);
+    await settle();
+    assert.equal(fake.counts.reads, 3, "no retries after a good read");
+  });
+
+  it("stops retrying when nobody watches", async () => {
+    const fake = fakeSession({ failReads: 5 });
+    const clock = fakeTimers();
+    const state = createMarksState(fake.session, VIEWER, clock.timers);
+    const stop = state.subscribe(() => {});
+    await settle();
+    stop();
+    clock.advance(10 * 60_000);
+    await settle();
+    assert.equal(fake.counts.reads, 1);
+  });
+
+  it("reads on reopen when a live change was cut off by closing", async () => {
+    const fake = fakeSession();
+    const clock = fakeTimers();
+    const state = createMarksState(fake.session, VIEWER, clock.timers);
+    const stop = state.subscribe(() => {});
+    await settle();
+    fake.remote(encodeMarks(applyChange(NO_MARKS, { kind: "pins", root: A, channel: CH, on: true, at: 1 })));
+    stop(); // inside the debounce
+    clock.advance(1000);
+    await settle();
+    assert.equal(fake.counts.reads, 1, "the debounced read was cancelled");
+    state.subscribe(() => {});
+    await settle();
+    assert.equal(fake.counts.reads, 2, "reopening soon after still reads");
+    assert.ok(state.snapshot().marks?.pins[A]);
   });
 
   it("seeds from a cache only when it holds nothing", async () => {

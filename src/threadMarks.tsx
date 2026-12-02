@@ -9,6 +9,7 @@ import {
   CheckCircleIcon,
   PinFilledIcon,
   PinIcon,
+  useActivitySettled,
   useMarks,
   useThreadActivity,
   useTitle,
@@ -51,6 +52,9 @@ function MarksBar({
   const title = useTitle(session, channel, root);
   const { marks, mark, readOnly, error } = useMarks(session, viewer);
   const { frontier, unread } = useThreadActivity(session, channel, root);
+  // A done mark keeps the activity seen when it was set: until the reply
+  // reads land, that could miss a reply and reopen the thread at once.
+  const activityReady = useActivitySettled(session);
   if (!title || !marks || readOnly) return null;
   // The same rule the page groups by: a title change counts as activity, and
   // replies in the newest second count only when that second is a reply's.
@@ -80,7 +84,14 @@ function MarksBar({
       <MarkButton
         on={done}
         label={done ? "Done" : "Mark done"}
-        hint={done ? "Done — click to reopen" : "Mark this thread done"}
+        hint={
+          done
+            ? "Done — click to reopen"
+            : activityReady
+              ? "Mark this thread done"
+              : "Loading the thread's replies…"
+        }
+        disabled={!done && !activityReady}
         icon={done ? <CheckCircleFilledIcon /> : <CheckCircleIcon />}
         onClick={() => mark(markChange("done", thread, !done, frontier))}
       />
@@ -100,12 +111,14 @@ function MarkButton({
   label,
   hint,
   icon,
+  disabled,
   onClick,
 }: {
   on: boolean;
   label: string;
   hint: string;
   icon: React.ReactNode;
+  disabled?: boolean;
   onClick(): void;
 }) {
   return (
@@ -114,6 +127,7 @@ function MarkButton({
       className="text-caption"
       aria-pressed={on}
       title={hint}
+      disabled={disabled}
       onClick={onClick}
       style={{
         display: "inline-flex",
@@ -125,7 +139,8 @@ function MarkButton({
         borderRadius: "var(--radius-control, 6px)",
         background: on ? "var(--surface-selected, rgba(127,127,127,.15))" : "transparent",
         color: on ? "var(--text-default, CanvasText)" : "var(--text-subtle)",
-        cursor: "pointer",
+        cursor: disabled ? "default" : "pointer",
+        opacity: disabled ? 0.5 : undefined,
       }}
     >
       {icon}

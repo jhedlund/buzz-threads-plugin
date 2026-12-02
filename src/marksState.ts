@@ -11,6 +11,7 @@ import {
   marksStore,
   type Saved,
 } from "./marks.ts";
+import { retryDelay } from "./stores.ts";
 
 /** How often a watched state looks for a marks store another device created. */
 export const STORE_LOOKUP_MS = 60_000;
@@ -82,6 +83,15 @@ export function createMarksState(
   /** When the state was last known current: a read, or watching ending. */
   let syncedAt = -Infinity;
   let stopWatching: (() => void) | undefined;
+  /** Live revisions seen; `dirty` while one hasn't been read yet. */
+  let revisions = 0;
+  let dirty = false;
+  /** The shown error came from a read, so the next good read clears it. */
+  let loadError = false;
+  let failures = 0;
+  let retry: Handle;
+  const watched = () => listeners.size > 0;
+  const needsRead = () => !saved || dirty || timers.now() - syncedAt > STALE_MS;
 
   const publish = () => {
     let marks: Marks | undefined;
@@ -110,24 +120,44 @@ export function createMarksState(
   const enqueue = (task: () => Promise<void>) => {
     queue = queue.then(() => (disposed ? undefined : task()));
   };
+  /** Reads the record. A failed read while watched tries again with backoff,
+   * so a relay outage at open doesn't leave the marks missing. */
   const load = (reportErrors: boolean) =>
-    enqueue(() =>
-      store
+    enqueue(() => {
+      const seen = revisions;
+      return store
         .load(signal())
-        .then(keep)
+        .then((next) => {
+          if (disposed) return;
+          failures = 0;
+          if (revisions === seen) dirty = false;
+          if (loadError) {
+            loadError = false;
+            error = undefined;
+          }
+          keep(next);
+        })
         .catch((cause) => {
-          if (reportErrors && !disposed) {
+          if (disposed) return;
+          failures++;
+          if (reportErrors || loadError || !saved) {
             error = message(cause);
+            loadError = true;
             publish();
           }
+          if (watched() && retry === undefined)
+            retry = timers.after(retryDelay(failures), () => {
+              retry = undefined;
+              if (watched()) load(false);
+            });
         })
         .finally(() => {
           if (!disposed && !settled) {
             settled = true;
             publish();
           }
-        }),
-    );
+        });
+    });
 
   /** Follows the store channel, or looks for one once a minute until it exists. */
   const watch = () => {
@@ -136,6 +166,10 @@ export function createMarksState(
     if (channel) {
       let timer: Handle;
       const stop = store.follow(channel, () => {
+        // Dirty until a read that started after this revision lands, so a
+        // view closed during the debounce still reads on its next open.
+        revisions++;
+        dirty = true;
         if (timer !== undefined) timers.cancel(timer);
         timer = timers.after(FOLLOW_DEBOUNCE_MS, () => load(false));
       });
@@ -159,24 +193,28 @@ export function createMarksState(
       if (disposed) return () => {};
       listeners.add(listener);
       if (listeners.size === 1) {
-        if (timers.now() - syncedAt > STALE_MS) load(true);
+        if (needsRead()) load(true);
         watch();
       }
       return () => {
         if (!listeners.delete(listener) || listeners.size) return;
         stopWatching?.();
         stopWatching = undefined;
-        syncedAt = timers.now();
+        if (retry !== undefined) timers.cancel(retry);
+        retry = undefined;
+        if (saved && !dirty && !loadError) syncedAt = timers.now();
       };
     },
     reload() {
       error = undefined;
+      loadError = false;
       publish();
       load(true);
     },
     mark(change) {
       if (disposed) return;
       error = undefined;
+      loadError = false;
       pending = [...pending, change];
       publish();
       enqueue(async () => {
@@ -206,6 +244,8 @@ export function createMarksState(
       stopWatching?.();
       stopWatching = undefined;
       listeners.clear();
+      if (retry !== undefined) timers.cancel(retry);
+      retry = undefined;
     },
   };
 }
