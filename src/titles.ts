@@ -295,6 +295,8 @@ export async function readActivity(
   signal: AbortSignal,
   /** Filled with each root's newest-second reply ids, when given. */
   ids?: Map<string, ReadonlySet<string>>,
+  /** Filled with the activityKey of each root whose read failed, when given. */
+  failed?: Set<string>,
 ) {
   const latest = new Map<string, number>();
   const roots = new Map<string, string[]>();
@@ -336,6 +338,7 @@ export async function readActivity(
       }
     } catch (error) {
       signal.throwIfAborted();
+      for (const root of batch) failed?.add(activityKey(channel, root));
       console.warn("Thread activity read failed", error);
     }
     return next();

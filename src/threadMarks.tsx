@@ -9,9 +9,9 @@ import {
   CheckCircleIcon,
   PinFilledIcon,
   PinIcon,
-  useActivitySettled,
   useMarks,
   useThreadActivity,
+  useThreadActivityKnown,
   useTitle,
 } from "./ui.tsx";
 
@@ -52,9 +52,10 @@ function MarksBar({
   const title = useTitle(session, channel, root);
   const { marks, mark, readOnly, error } = useMarks(session, viewer);
   const { frontier, unread } = useThreadActivity(session, channel, root);
-  // A done mark keeps the activity seen when it was set: until the reply
-  // reads land, that could miss a reply and reopen the thread at once.
-  const activityReady = useActivitySettled(session);
+  // A done mark keeps the activity seen when it was set: until this thread's
+  // replies are read (a failed read is retried), it could miss a reply and
+  // reopen the thread later with nothing new in it.
+  const activityReady = useThreadActivityKnown(session, channel, root);
   if (!title || !marks || readOnly) return null;
   // The same rule the page groups by: a title change counts as activity, and
   // replies in the newest second count only when that second is a reply's.

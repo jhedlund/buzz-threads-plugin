@@ -29,6 +29,13 @@ export function useActivity(session: RelaySession) {
   return React.useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
 }
 
+/** Whether one thread's replies were read successfully. */
+export function useThreadActivityKnown(session: RelaySession, channelId: string, rootId: string) {
+  const store = activityStore(session);
+  const get = () => store.known(channelId, rootId);
+  return React.useSyncExternalStore(store.subscribe, get, get);
+}
+
 export function useActivitySettled(session: RelaySession) {
   const store = activityStore(session);
   return React.useSyncExternalStore(store.subscribe, store.settled, store.settled);

@@ -242,6 +242,9 @@ export type ActivityStore = Readonly<{
   /** True once titles are in and no reply read is in flight: the order the
    * page shows then won't move except for new activity. */
   settled(): boolean;
+  /** True once this thread's replies were read successfully; a failed read
+   * keeps it false while the read is retried. */
+  known(channelId: string, rootId: string): boolean;
   subscribe(listener: () => void): () => void;
   refresh(): void;
 }>;
@@ -258,6 +261,10 @@ function createActivityStore(session: RelaySession): ActivityStore {
   const latest = new Map<string, number>();
   const ids = new Map<string, ReadonlySet<string>>();
   const read = new Set<string>();
+  /** Roots whose reply read succeeded. */
+  const known = new Set<string>();
+  let failures = 0;
+  let retry: ReturnType<typeof setTimeout> | undefined;
   let snapshot: ReadonlyMap<string, Frontier> = new Map();
   let controller = new AbortController();
   let started = false;
@@ -283,19 +290,35 @@ function createActivityStore(session: RelaySession): ActivityStore {
         ids.delete(key);
       }
     for (const key of [...read]) if (!current.has(key)) read.delete(key);
+    for (const key of [...known]) if (!current.has(key)) known.delete(key);
     if (dropped) publish();
     const fresh = [...current].filter(([key]) => !read.has(key));
     if (!fresh.length) return;
     for (const [key] of fresh) read.add(key);
     const seen = new Map<string, ReadonlySet<string>>();
+    const failed = new Set<string>();
+    const signal = controller.signal;
     inflight++;
     readActivity(
       (filters, options) => session.read(filters, options),
       fresh.map(([, title]) => title),
-      controller.signal,
+      signal,
       seen,
+      failed,
     ).then(
       (times) => {
+        if (signal.aborted) return;
+        for (const [key] of fresh) if (!failed.has(key)) known.add(key);
+        // Failed roots are read again later, with backoff.
+        for (const key of failed) read.delete(key);
+        if (!failed.size) failures = 0;
+        else if (retry === undefined) {
+          failures++;
+          retry = setTimeout(() => {
+            retry = undefined;
+            if (!signal.aborted) onTitles();
+          }, retryDelay(failures));
+        }
         const now = titles.snapshot().titles;
         for (const [key, at] of times) {
           const was = latest.get(key) ?? 0;
@@ -326,6 +349,7 @@ function createActivityStore(session: RelaySession): ActivityStore {
       { replay: true },
     );
     disposers.add(() => {
+      clearTimeout(retry);
       controller.abort();
       listeners.clear();
       stopTitles();
@@ -336,6 +360,7 @@ function createActivityStore(session: RelaySession): ActivityStore {
   return {
     snapshot: () => snapshot,
     settled: () => titlesIn && inflight === 0,
+    known: (channelId, rootId) => known.has(activityKey(channelId, rootId)),
     subscribe(listener) {
       listeners.add(listener);
       if (!started) start();
@@ -346,7 +371,11 @@ function createActivityStore(session: RelaySession): ActivityStore {
     refresh() {
       controller.abort();
       controller = new AbortController();
+      clearTimeout(retry);
+      retry = undefined;
+      failures = 0;
       read.clear();
+      known.clear();
       titles.refresh();
       onTitles();
     },
