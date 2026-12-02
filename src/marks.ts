@@ -198,6 +198,22 @@ export function partition<
   return { pinned, active, done };
 }
 
+/** Pinned rows shown before the "n more pinned" row. */
+export const PIN_LIMIT = 10;
+
+/** The pinned rows shown while folded: the first `limit`, plus any later row
+ * `keep` says must stay visible, in the given order. Folds only when two or
+ * more rows would hide; one hidden row isn't worth a row of its own. */
+export function capPinned<R>(
+  rows: readonly R[],
+  keep: (row: R) => boolean,
+  limit = PIN_LIMIT,
+): { shown: R[]; hidden: number } {
+  const shown = rows.filter((row, i) => i < limit || keep(row));
+  const hidden = rows.length - shown.length;
+  return hidden < 2 ? { shown: [...rows], hidden: 0 } : { shown, hidden };
+}
+
 /** The store channel: the oldest live system channel the viewer created with
  * STORE_LABEL. The lookup returns oldest first and checks the creator. */
 export function selectStore(

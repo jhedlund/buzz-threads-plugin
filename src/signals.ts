@@ -103,12 +103,18 @@ export function workingDuration(startedAt: number, now: number) {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m ${seconds % 60}s`;
 }
 
-/** "3m ago" style time for a row, from seconds. */
-export function relativeTime(seconds: number, nowMs: number) {
+/** A row's age from seconds: "now", "5m", "6h", "2d", then "Nov 20", with
+ * the year only when it isn't the current one. */
+export function relativeTime(seconds: number, nowMs: number, locale?: string) {
   const ago = Math.max(0, Math.floor(nowMs / 1000) - seconds);
-  if (ago < 60) return "just now";
-  if (ago < 3600) return `${Math.floor(ago / 60)}m ago`;
-  if (ago < 86400) return `${Math.floor(ago / 3600)}h ago`;
-  if (ago < 7 * 86400) return `${Math.floor(ago / 86400)}d ago`;
-  return new Date(seconds * 1000).toLocaleDateString();
+  if (ago < 60) return "now";
+  if (ago < 3600) return `${Math.floor(ago / 60)}m`;
+  if (ago < 86400) return `${Math.floor(ago / 3600)}h`;
+  if (ago < 7 * 86400) return `${Math.floor(ago / 86400)}d`;
+  const date = new Date(seconds * 1000);
+  return date.toLocaleDateString(locale, {
+    month: "short",
+    day: "numeric",
+    ...(date.getFullYear() !== new Date(nowMs).getFullYear() && { year: "numeric" }),
+  });
 }

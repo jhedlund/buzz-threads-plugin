@@ -3,12 +3,12 @@
 // and pinned and done groups. Ported from buzz-app's ThreadsPage.tsx
 // (threads branch) onto host classes and tokens.
 import type { Navigation, RelayData, RelaySession } from "./host.ts";
-import { partition, isDone } from "./marks.ts";
+import { capPinned, isDone, partition } from "./marks.ts";
 import { markChange } from "./marksState.ts";
 import { React } from "./react.ts";
 import { relativeTime, workingDuration } from "./signals.ts";
 import { ChannelFilter } from "./ChannelFilter.tsx";
-import { readCache, writeCache } from "./cache.ts";
+import { readCache, readUi, writeCache, writeUi } from "./cache.ts";
 import { activityStore, type Frontier, newestFrontier, titleStore } from "./stores.ts";
 import { activityKey, normalizeTitle, type Row, writeTitle } from "./titles.ts";
 import {
@@ -50,6 +50,16 @@ const iconButton: React.CSSProperties = {
   background: "transparent",
   color: "var(--text-subtle)",
   cursor: "pointer",
+};
+/** The pin column at the start of every row, when marks can change. */
+const GUTTER = "1.75rem";
+/** Where titles start in a row with a gutter: the gutter plus the row gap. */
+const TITLE_INSET = `calc(${GUTTER} + var(--space-2))`;
+const ellipsis: React.CSSProperties = {
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+  minWidth: 0,
 };
 
 export function ThreadsPage({
@@ -184,6 +194,12 @@ function ThreadsView({
   const [editing, setEditing] = React.useState<string>();
   const [saving, setSaving] = React.useState<string>();
   const [showDone, setShowDone] = React.useState(false);
+  const [pinsExpanded, setPinsExpanded] = React.useState(() => readUi(scope).pinsExpanded);
+  const togglePins = () => {
+    const next = !pinsExpanded;
+    setPinsExpanded(next);
+    writeUi(scope, { pinsExpanded: next });
+  };
   const read = session.snapshotRead;
   const writer = session.configArtifactWriter;
   const error = saveError ?? marksState.error ?? shared.error;
@@ -334,7 +350,7 @@ function ThreadsView({
     });
 
   const canMark = !!marks && !marksState.readOnly;
-  const renderRow = (row: Row) => {
+  const renderRow = (row: Row, compact = false) => {
     const pinned = !!marks?.pins[row.root];
     const unread = unreadOf(row);
     const done = !unread && isDone(marks?.done[row.root], row.activeAt, idsAt(row));
@@ -342,10 +358,16 @@ function ThreadsView({
     const workLabel =
       work &&
       `${work.agents.length === 1 ? "An agent is" : `${work.agents.length} agents are`} working${work.startedAt === undefined ? "" : ` for ${workingDuration(work.startedAt, now)}`}`;
+    const meta = `${names.get(row.channel) ?? "Conversation"} · ${relativeTime(row.activeAt, now)}`;
     return (
       <li key={`${row.channel} ${row.root}`} style={{ listStyle: "none" }}>
         {editing === row.root ? (
-          <div style={{ padding: "var(--space-1) var(--space-2)" }}>
+          <div
+            style={{
+              padding: "var(--space-1) var(--space-2)",
+              paddingInlineStart: canMark ? TITLE_INSET : "var(--space-2)",
+            }}
+          >
             <TitleField
               title={row.title}
               onDone={(draft) =>
@@ -355,9 +377,12 @@ function ThreadsView({
           </div>
         ) : (
           // The whole row opens the thread through one button stretched under
-          // it; the title's rename pencil and the mark buttons sit above it.
+          // it; the pin, the title's rename pencil and the mark buttons sit
+          // above it. A compact row's vertical padding lives in SCOPED_CSS, so
+          // a narrow pane can turn it back into two lines.
           <div
             data-row=""
+            data-compact={compact ? "" : undefined}
             onContextMenu={(event) => {
               if (!writer || saving) return;
               event.preventDefault();
@@ -368,7 +393,9 @@ function ThreadsView({
               display: "flex",
               alignItems: "center",
               gap: "var(--space-2)",
-              padding: "var(--space-1) var(--space-1) var(--space-1) var(--space-2)",
+              ...(!compact && { paddingBlock: "var(--space-1)" }),
+              paddingInlineStart: canMark ? 0 : "var(--space-2)",
+              paddingInlineEnd: "var(--space-1)",
               borderRadius: "var(--radius-control, 6px)",
             }}
           >
@@ -387,6 +414,24 @@ function ThreadsView({
                 cursor: "pointer",
               }}
             />
+            {canMark && (
+              <span
+                data-pin-on={pinned ? "" : undefined}
+                data-reveal={pinned ? undefined : ""}
+                style={{ position: "relative", display: "flex", flex: "none" }}
+              >
+                <button
+                  type="button"
+                  style={iconButton}
+                  aria-label={`${pinned ? "Unpin" : "Pin"} ${row.title}`}
+                  aria-pressed={pinned}
+                  title={pinned ? "Unpin" : "Pin"}
+                  onClick={() => marksState.mark(markChange("pins", row, !pinned))}
+                >
+                  {pinned ? <PinFilledIcon /> : <PinIcon />}
+                </button>
+              </span>
+            )}
             <span
               style={{
                 position: "relative",
@@ -401,58 +446,35 @@ function ThreadsView({
                 <span
                   className="text-body"
                   style={{
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                    minWidth: 0,
+                    ...ellipsis,
                     color: unread ? "var(--text-navigation-unread)" : "var(--text-navigation)",
                     fontWeight: unread ? "var(--type-weight-semibold, 600)" : undefined,
                   }}
                 >
                   {row.title}
                 </span>
+                {unread > 0 && (
+                  <span
+                    className="text-caption"
+                    aria-label={`${unread} unread ${unread === 1 ? "reply" : "replies"}`}
+                    style={{
+                      flex: "none",
+                      minWidth: "1.25rem",
+                      padding: "0 0.375rem",
+                      borderRadius: "999px",
+                      textAlign: "center",
+                      background: "var(--affordance-prominent-mark)",
+                      color: "var(--text-on-prominent, #fff)",
+                    }}
+                  >
+                    {unread}
+                  </span>
+                )}
               </span>
-              <span className="text-caption text-subtle">
-                {names.get(row.channel) ?? "Conversation"} · {relativeTime(row.activeAt, now)}
+              <span className="text-caption text-subtle" data-meta-below={compact ? "" : undefined} style={ellipsis}>
+                {meta}
               </span>
             </span>
-            {work && (
-              <span
-                className="text-caption"
-                role="img"
-                aria-label={workLabel}
-                style={{
-                  position: "relative",
-                  pointerEvents: "none",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "var(--space-1)",
-                  color: "var(--text-subtle)",
-                  fontVariantNumeric: "tabular-nums",
-                }}
-              >
-                <WorkingDots />
-                {work.startedAt !== undefined && workingDuration(work.startedAt, now)}
-              </span>
-            )}
-            {unread > 0 && (
-              <span
-                className="text-caption"
-                aria-label={`${unread} unread ${unread === 1 ? "reply" : "replies"}`}
-                style={{
-                  position: "relative",
-                  pointerEvents: "none",
-                  minWidth: "1.25rem",
-                  padding: "0 0.375rem",
-                  borderRadius: "999px",
-                  textAlign: "center",
-                  background: "var(--affordance-prominent-mark)",
-                  color: "var(--text-on-prominent, #fff)",
-                }}
-              >
-                {unread}
-              </span>
-            )}
             <span style={{ position: "relative", display: "flex", flex: "none" }}>
               {writer && (
                 <span data-reveal="" style={{ marginInlineEnd: "var(--space-2)" }}>
@@ -482,36 +504,51 @@ function ThreadsView({
                 </span>
               )}
               {canMark && (
-                <>
-                  <span data-reveal={done ? undefined : ""}>
-                    <button
-                      type="button"
-                      style={iconButton}
-                      aria-label={`${done ? "Reopen" : "Mark done"} ${row.title}`}
-                      aria-pressed={done}
-                      title={done ? "Reopen" : "Mark done"}
-                      onClick={() =>
-                        marksState.mark(markChange("done", row, !done, frontierOf(row.channel, row.root)))
-                      }
-                    >
-                      {done ? <CheckCircleFilledIcon /> : <CheckCircleIcon />}
-                    </button>
-                  </span>
-                  <span data-reveal={pinned ? undefined : ""}>
-                    <button
-                      type="button"
-                      style={iconButton}
-                      aria-label={`${pinned ? "Unpin" : "Pin"} ${row.title}`}
-                      aria-pressed={pinned}
-                      title={pinned ? "Unpin" : "Pin"}
-                      onClick={() => marksState.mark(markChange("pins", row, !pinned))}
-                    >
-                      {pinned ? <PinFilledIcon /> : <PinIcon />}
-                    </button>
-                  </span>
-                </>
+                <span data-reveal={done ? undefined : ""}>
+                  <button
+                    type="button"
+                    style={iconButton}
+                    aria-label={`${done ? "Reopen" : "Mark done"} ${row.title}`}
+                    aria-pressed={done}
+                    title={done ? "Reopen" : "Mark done"}
+                    onClick={() =>
+                      marksState.mark(markChange("done", row, !done, frontierOf(row.channel, row.root)))
+                    }
+                  >
+                    {done ? <CheckCircleFilledIcon /> : <CheckCircleIcon />}
+                  </button>
+                </span>
               )}
             </span>
+            {compact && (
+              <span
+                className="text-caption text-subtle"
+                data-meta-inline=""
+                style={{ ...ellipsis, position: "relative", pointerEvents: "none", maxWidth: "45%" }}
+              >
+                {meta}
+              </span>
+            )}
+            {work && (
+              <span
+                className="text-caption"
+                role="img"
+                aria-label={workLabel}
+                style={{
+                  position: "relative",
+                  pointerEvents: "none",
+                  flex: "none",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "var(--space-1)",
+                  color: "var(--text-subtle)",
+                  fontVariantNumeric: "tabular-nums",
+                }}
+              >
+                <WorkingDots />
+                {work.startedAt !== undefined && workingDuration(work.startedAt, now)}
+              </span>
+            )}
           </div>
         )}
       </li>
@@ -530,15 +567,21 @@ function ThreadsView({
   const pending =
     (!rows || !marksState.settled || (patience && !activitySettled)) && !error;
   const groups = partition(sorted, marks ?? { pins: {}, done: {} }, unreadOf, idsAt);
-  const list = (label: string, items: readonly Row[]) => (
-    <ul aria-label={label} style={{ margin: 0, padding: 0 }}>
-      {items.map(renderRow)}
-    </ul>
+  // Pins past the first ten fold away, except any with news or being renamed:
+  // TitleField is uncontrolled, so unmounting it would lose the draft.
+  const folded = capPinned(
+    groups.pinned,
+    (r) =>
+      r.root === editing ||
+      unreadOf(r) > 0 ||
+      signals.working.has(activityKey(r.channel, r.root)),
   );
-  const sectionLabel = (text: string) => (
-    <h2 className="text-caption text-subtle" style={{ margin: "var(--space-2) var(--space-2) var(--space-1)", fontSize: "inherit" }}>
-      {text}
-    </h2>
+  const pinnedShown = pinsExpanded ? groups.pinned : folded.shown;
+  const titleInset = canMark ? TITLE_INSET : "var(--space-2)";
+  const list = (label: string, items: readonly Row[], compact = false) => (
+    <ul aria-label={label} style={{ margin: 0, padding: 0 }}>
+      {items.map((row) => renderRow(row, compact))}
+    </ul>
   );
 
   return (
@@ -567,7 +610,11 @@ function ThreadsView({
               {marksState.readOnly} Pins and done are hidden until then.
             </p>
           )}
-          <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: pad }} aria-busy={pending || undefined}>
+          <div
+            data-threads-list=""
+            style={{ flex: 1, minHeight: 0, overflow: "auto", padding: pad }}
+            aria-busy={pending || undefined}
+          >
             {pending ? (
               <p className="text-body text-subtle" role="status" style={{ margin: 0 }}>
                 Loading threads…
@@ -585,11 +632,26 @@ function ThreadsView({
               </div>
             ) : (
               <>
-                {groups.pinned.length > 0 && (
-                  <>
-                    {sectionLabel("Pinned")}
-                    {list("Pinned threads", groups.pinned)}
-                  </>
+                {groups.pinned.length > 0 && list("Pinned threads", pinnedShown, true)}
+                {folded.hidden > 0 && (
+                  // Lines its caret up with the titles: the Done toggle's own
+                  // padding supplies the row gap.
+                  <button
+                    type="button"
+                    className="text-body-sm"
+                    aria-expanded={pinsExpanded}
+                    onClick={togglePins}
+                    style={{
+                      ...iconButton,
+                      width: "auto",
+                      gap: "var(--space-1)",
+                      padding: "0 var(--space-2)",
+                      marginInlineStart: canMark ? GUTTER : 0,
+                    }}
+                  >
+                    {pinsExpanded ? <CaretDownIcon /> : <CaretRightIcon />}
+                    {pinsExpanded ? "Fewer pinned" : `${folded.hidden} more pinned`}
+                  </button>
                 )}
                 {groups.pinned.length > 0 && groups.active.length > 0 && (
                   <hr
@@ -597,6 +659,7 @@ function ThreadsView({
                       border: "none",
                       borderTop: "1px solid var(--border-color-standard, rgba(127,127,127,.25))",
                       margin: "var(--space-2) var(--space-2)",
+                      marginInlineStart: titleInset,
                     }}
                   />
                 )}

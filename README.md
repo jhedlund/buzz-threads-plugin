@@ -6,8 +6,10 @@ and keeping track of them.
 - **Threads page** with a sidebar badge: every named thread across your
   channels, newest activity first. Rename in place, filter by channel, see
   unread replies and mark them read, see which threads have an agent working
-  (and for how long), and pin threads or mark them done. A done thread comes
-  back when something new happens in it.
+  (and for how long), and pin threads or mark them done. Pinned threads stay
+  on top as one-line rows; past ten, the quietest fold behind a "more pinned"
+  row, and a pin with unread replies or a working agent always shows. A done
+  thread comes back when something new happens in it.
 - **In the channel:** a thread's name shows under its first message and opens
   the thread. Name a thread with **Name thread…** in a message's menu, or
   from the Threads page.
@@ -17,7 +19,7 @@ and keeping track of them.
 - **Agents** get a `threads_title` tool and a short standing instruction to
   name threads they're asked into or start themselves.
 
-![The Threads page: a pinned thread, named threads across channels, and an agent working in one](docs/threads-page.png)
+![The Threads page: one-line pinned threads with the rest folded behind "more pinned", then named threads across channels with unread counts and an agent working in one](docs/threads-page.png)
 
 ![A channel with named threads, and a thread tab showing its name](docs/channel-and-tab.png)
 

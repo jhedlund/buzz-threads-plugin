@@ -13,6 +13,8 @@ import {
   MAX_MARKS,
   marksStore,
   NO_MARKS,
+  PIN_LIMIT,
+  capPinned,
   parseMarks,
   partition,
   selectStore,
@@ -256,5 +258,42 @@ describe("store writes", () => {
     assert.equal(changes, 0);
     fake.followers[0]!([ev("jhedlund.thread-marks", STORE_ID)]);
     assert.equal(changes, 1);
+  });
+});
+
+describe("capPinned", () => {
+  const rows = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+  const none = () => false;
+
+  it("shows everything up to the limit, and folds nothing for one extra row", () => {
+    assert.deepEqual(capPinned(rows(10), none), { shown: rows(10), hidden: 0 });
+    assert.deepEqual(capPinned(rows(11), none), { shown: rows(11), hidden: 0 });
+  });
+
+  it("folds two or more rows past the limit", () => {
+    assert.deepEqual(capPinned(rows(12), none), { shown: rows(10), hidden: 2 });
+    assert.equal(PIN_LIMIT, 10);
+  });
+
+  it("keeps rows that must stay visible, in their original order", () => {
+    assert.deepEqual(capPinned(rows(14), (r) => r === 13), {
+      shown: [...rows(10), 13],
+      hidden: 3,
+    });
+  });
+
+  it("does not duplicate a kept row inside the limit", () => {
+    assert.deepEqual(capPinned(rows(12), (r) => r === 3), { shown: rows(10), hidden: 2 });
+  });
+
+  it("folds nothing when kept rows leave exactly one hideable row", () => {
+    assert.deepEqual(capPinned(rows(13), (r) => r === 11 || r === 12), {
+      shown: rows(13),
+      hidden: 0,
+    });
+  });
+
+  it("folds nothing when every overflow row is kept", () => {
+    assert.deepEqual(capPinned(rows(15), (r) => r > 10), { shown: rows(15), hidden: 0 });
   });
 });

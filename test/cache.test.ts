@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { readCache, writeCache } from "../src/cache.ts";
+import { readCache, readUi, writeCache, writeUi } from "../src/cache.ts";
 
 const fakeStore = () => {
   const data = new Map<string, string>();
@@ -44,5 +44,37 @@ describe("page cache", () => {
   it("survives a store that refuses writes", () => {
     const refusing = { getItem: () => null, setItem: () => { throw new Error("quota"); } };
     assert.doesNotThrow(() => writeCache("s", { titles: [], activity: {} }, refusing));
+  });
+});
+
+describe("UI prefs", () => {
+  it("defaults to folded pins when nothing is stored", () => {
+    assert.deepEqual(readUi("s", fakeStore()), { pinsExpanded: false });
+  });
+
+  it("round-trips per scope", () => {
+    const store = fakeStore();
+    writeUi("s1", { pinsExpanded: true }, store);
+    assert.deepEqual(readUi("s1", store), { pinsExpanded: true });
+    assert.deepEqual(readUi("s2", store), { pinsExpanded: false }, "another account or community");
+    writeUi("s1", { pinsExpanded: false }, store);
+    assert.deepEqual(readUi("s1", store), { pinsExpanded: false });
+  });
+
+  it("returns the default for bad JSON or the wrong shape", () => {
+    const store = fakeStore();
+    for (const raw of ["{not json", '"true"', "true", '{"pinsExpanded":"yes"}', "null", "[]", "{}"]) {
+      store.setItem("jhedlund.threads.ui.v1:s", raw);
+      assert.deepEqual(readUi("s", store), { pinsExpanded: false }, raw);
+    }
+  });
+
+  it("survives a store that throws", () => {
+    const throwing = {
+      getItem: () => { throw new Error("blocked"); },
+      setItem: () => { throw new Error("quota"); },
+    };
+    assert.doesNotThrow(() => writeUi("s", { pinsExpanded: true }, throwing));
+    assert.deepEqual(readUi("s", throwing), { pinsExpanded: false });
   });
 });

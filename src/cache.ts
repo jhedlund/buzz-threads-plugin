@@ -68,6 +68,35 @@ export function readCache(scope: string, store = storage()): PageCache | undefin
   }
 }
 
+const UI_PREFIX = "jhedlund.threads.ui.v1:";
+
+/** Page display choices, kept on this device per account and community and
+ * shared across channel filters. Never synced. */
+export type UiPrefs = Readonly<{ pinsExpanded: boolean }>;
+const UI_DEFAULT: UiPrefs = { pinsExpanded: false };
+
+export function readUi(scope: string, store = storage()): UiPrefs {
+  try {
+    const raw = store?.getItem(UI_PREFIX + scope);
+    const value: unknown = raw ? JSON.parse(raw) : undefined;
+    return value &&
+      typeof value === "object" &&
+      typeof (value as { pinsExpanded?: unknown }).pinsExpanded === "boolean"
+      ? { pinsExpanded: (value as UiPrefs).pinsExpanded }
+      : UI_DEFAULT;
+  } catch {
+    return UI_DEFAULT;
+  }
+}
+
+export function writeUi(scope: string, prefs: UiPrefs, store = storage()) {
+  try {
+    store?.setItem(UI_PREFIX + scope, JSON.stringify({ pinsExpanded: prefs.pinsExpanded }));
+  } catch {
+    // Quota or privacy mode: the choice lasts until the page closes.
+  }
+}
+
 /** Keeps the newest MAX_ROWS rows; a full or blocked store is skipped. */
 export function writeCache(scope: string, cache: PageCache, store = storage()) {
   try {

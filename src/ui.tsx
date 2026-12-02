@@ -199,6 +199,20 @@ export const SCOPED_CSS = `
 [data-jhedlund-threads] [data-row]:has(:focus-visible) [data-reveal] { opacity: 1; }
 @media (hover: none) { [data-jhedlund-threads] [data-reveal] { opacity: 1; } }
 [data-jhedlund-threads] [data-row]:hover { background: var(--surface-hover, rgba(127,127,127,.08)); }
+/* A pinned row's gutter pin: dim at rest, full on hover or focus. */
+[data-jhedlund-threads] [data-pin-on] { opacity: .55; }
+[data-jhedlund-threads] [data-row]:hover [data-pin-on],
+[data-jhedlund-threads] [data-pin-on]:has(:focus-visible) { opacity: 1; }
+/* Compact (pinned) rows: one line with "channel · age" on the right, back to
+   two lines with it under the title when the list is too narrow for both. */
+[data-jhedlund-threads] [data-threads-list] { container-type: inline-size; }
+[data-jhedlund-threads] [data-compact] { padding-block: 0; }
+[data-jhedlund-threads] [data-meta-below] { display: none; }
+@container (max-width: 43rem) {
+  [data-jhedlund-threads] [data-compact] { padding-block: var(--space-1); }
+  [data-jhedlund-threads] [data-meta-inline] { display: none; }
+  [data-jhedlund-threads] [data-meta-below] { display: block; }
+}
 /* The in-thread marks bar lines up with the composer below it: the host's
    composer width and centering, full width in compact density, narrower
    gutters on small windows. */
