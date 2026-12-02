@@ -163,7 +163,8 @@ export function MarkButton({
         padding: iconOnly ? "0 var(--space-1)" : "0 var(--space-2)",
         border: "none",
         borderRadius: "var(--radius-control, 6px)",
-        background: on ? "var(--surface-selected, rgba(127,127,127,.15))" : "transparent",
+        // Icon-only, the filled icon is the state (as on the Threads page).
+        background: on && !iconOnly ? "var(--surface-selected, rgba(127,127,127,.15))" : "transparent",
         color: on ? "var(--text-default, CanvasText)" : "var(--text-subtle)",
         cursor: disabled ? "default" : "pointer",
         opacity: disabled ? 0.5 : undefined,

@@ -82,36 +82,37 @@ function MarkedChip({
   const failure = [failures.done, failures.pins].filter(Boolean).join("; ");
   return (
     <Chip title={title.title} openThread={openThread} pinned={pinned} done={done}>
-      {/* Beside the title, not in it, so revealing them never moves it. */}
-      <span
-        data-reveal=""
-        data-chip-marks=""
-        role="group"
-        aria-label={`Thread marks for ${title.title}`}
-      >
-        <MarkButton
-          iconOnly
-          on={done}
-          label={done ? "Done" : "Mark done"}
-          hint={
-            !activityReady
-              ? "Loading the thread's replies…"
-              : done
-                ? "Done — click to reopen"
-                : "Mark this thread done"
-          }
-          disabled={!activityReady}
-          icon={done ? <CheckCircleFilledIcon /> : <CheckCircleIcon />}
-          onClick={() => run("done", state.toggleDone)}
-        />
-        <MarkButton
-          iconOnly
-          on={pinned}
-          label={pinned ? "Pinned" : "Pin"}
-          hint={pinned ? "Pinned — click to unpin" : "Pin this thread"}
-          icon={pinned ? <PinFilledIcon /> : <PinIcon />}
-          onClick={() => run("pins", state.togglePin)}
-        />
+      {/* Beside the title, not in it, so revealing them never moves it. An on
+          toggle stays visible and is the state, as on the Threads page; an
+          off one is revealed on hover. Done sits nearest the title. */}
+      <span data-chip-marks="" role="group" aria-label={`Thread marks for ${title.title}`}>
+        <span data-reveal={done ? undefined : ""}>
+          <MarkButton
+            iconOnly
+            on={done}
+            label={done ? "Done" : "Mark done"}
+            hint={
+              !activityReady
+                ? "Loading the thread's replies…"
+                : done
+                  ? "Done — click to reopen"
+                  : "Mark this thread done"
+            }
+            disabled={!activityReady}
+            icon={done ? <CheckCircleFilledIcon /> : <CheckCircleIcon />}
+            onClick={() => run("done", state.toggleDone)}
+          />
+        </span>
+        <span data-reveal={pinned ? undefined : ""}>
+          <MarkButton
+            iconOnly
+            on={pinned}
+            label={pinned ? "Pinned" : "Pin"}
+            hint={pinned ? "Pinned — click to unpin" : "Pin this thread"}
+            icon={pinned ? <PinFilledIcon /> : <PinIcon />}
+            onClick={() => run("pins", state.togglePin)}
+          />
+        </span>
       </span>
       {failure && (
         <span role="alert" data-chip-error="" title={failure} className="text-caption text-subtle">
@@ -122,8 +123,8 @@ function MarkedChip({
   );
 }
 
-/** The title row: the button that opens the thread, led by the thread's
- * pinned and done state, then the toggles when there are any. */
+/** The title row: the button that opens the thread (its label carries the
+ * pinned and done state), then the toggles when there are any. */
 function Chip({
   title,
   openThread,
@@ -160,9 +161,7 @@ function Chip({
             cursor: "pointer",
           }}
         >
-          {pinned && <PinFilledIcon size={16} />}
-          {done && <CheckCircleFilledIcon size={16} />}
-          {!pinned && !done && <ThreadIcon size={16} />}
+          <ThreadIcon size={16} />
           <span
             data-chip-title=""
             className="text-body-sm"

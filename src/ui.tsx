@@ -249,7 +249,8 @@ dialog[data-jhedlund-threads]::backdrop { background: rgba(0,0,0,.4); }
 [data-jhedlund-threads][data-thread-chip] > [data-row] { display: flex; align-items: center; min-width: 0; max-width: 100%; }
 [data-jhedlund-threads][data-thread-chip] [data-row]:hover { background: none; }
 [data-jhedlund-threads] [data-chip-marks] { display: inline-flex; flex: none; }
-[data-viewer-message] [data-jhedlund-threads] [data-chip-marks] { order: -1; }
+/* Done nearest the title on both sides: reversed on your own messages. */
+[data-viewer-message] [data-jhedlund-threads] [data-chip-marks] { order: -1; flex-direction: row-reverse; }
 [data-jhedlund-threads] [data-chip-error] { padding-inline: var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 [data-viewer-message] [data-jhedlund-threads] [data-chip-error] { order: -2; }
 /* Trial: a done thread's title dimmed in the channel (text only; the check
