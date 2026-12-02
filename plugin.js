@@ -920,25 +920,31 @@ var X = (e, t = !1) => function(n) {
 	"M8 9h8",
 	"M8 12h5"
 ]), Ye = X(["M3 12V4h8l9 9-8 8z", "M7.5 7.5h.01"]), Xe = X(["M4 20h4L19 9l-4-4L4 16z", "M13.5 6.5l4 4"]), Ze = X(["M9 4h6l-1 6 4 4H6l4-4z", "M12 14v6"]), Z = X(["M9 4h6l-1 6 4 4H6l4-4z", "M12 14v6"], !0), Qe = X(["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M8 12l3 3 5-6"]), $e = function(e) {
-	let t = e.size ?? 16;
+	let t = e.size ?? 16, n = `jhedlund-threads-check-${M.useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
 	return /* @__PURE__ */ M.createElement("svg", {
 		width: t,
 		height: t,
 		viewBox: "0 0 24 24",
 		"aria-hidden": "true",
 		focusable: "false"
-	}, /* @__PURE__ */ M.createElement("circle", {
+	}, /* @__PURE__ */ M.createElement("mask", { id: n }, /* @__PURE__ */ M.createElement("circle", {
 		cx: "12",
 		cy: "12",
 		r: "9.5",
-		fill: "currentColor"
+		fill: "white"
 	}), /* @__PURE__ */ M.createElement("path", {
 		d: "M8 12l3 3 5-6",
 		fill: "none",
-		stroke: "var(--surface-default, #fff)",
-		strokeWidth: 2,
+		stroke: "black",
+		strokeWidth: 2.5,
 		strokeLinecap: "round",
 		strokeLinejoin: "round"
+	})), /* @__PURE__ */ M.createElement("circle", {
+		cx: "12",
+		cy: "12",
+		r: "9.5",
+		fill: "currentColor",
+		mask: `url(#${n})`
 	}));
 }, et = X(["M2 13l4 4 8-9", "M10 15l2 2 8-9"]), tt = X([
 	"M20 11a8 8 0 0 0-14-4.5L4 9",
@@ -952,7 +958,7 @@ function it() {
 		"aria-hidden": "true"
 	}, /* @__PURE__ */ M.createElement("span", null), /* @__PURE__ */ M.createElement("span", null), /* @__PURE__ */ M.createElement("span", null));
 }
-var at = "\n[data-jhedlund-threads] [data-reveal] { opacity: 0; }\n[data-jhedlund-threads] [data-row]:hover [data-reveal],\n[data-jhedlund-threads] [data-row]:has(:focus-visible) [data-reveal] { opacity: 1; }\n@media (hover: none) { [data-jhedlund-threads] [data-reveal] { opacity: 1; } }\n[data-jhedlund-threads] [data-row]:hover { background: var(--surface-hover, rgba(127,127,127,.08)); }\n/* A pinned row's gutter pin: dim at rest, full on hover or focus. */\n[data-jhedlund-threads] [data-pin-on] { opacity: .55; }\n[data-jhedlund-threads] [data-row]:hover [data-pin-on],\n[data-jhedlund-threads] [data-pin-on]:has(:focus-visible) { opacity: 1; }\n/* Compact (pinned) rows: one line with \"channel · age\" on the right, back to\n   two lines with it under the title when the list is too narrow for both. */\n[data-jhedlund-threads] [data-threads-list] { container-type: inline-size; }\n[data-jhedlund-threads] [data-compact] { padding-block: 0; }\n[data-jhedlund-threads] [data-meta-below] { display: none; }\n@container (max-width: 43rem) {\n  [data-jhedlund-threads] [data-compact] { padding-block: var(--space-1); }\n  [data-jhedlund-threads] [data-meta-inline] { display: none; }\n  [data-jhedlund-threads] [data-meta-below] { display: block; }\n}\n/* The in-thread marks bar lines up with the composer below it: the host's\n   composer width and centering, full width in compact density, narrower\n   gutters on small windows. */\n[data-marks-bar] {\n  display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1);\n  box-sizing: border-box;\n  width: min(calc(100% - 2 * var(--space-4)), var(--buzz-message-width, 52rem));\n  margin: 0 auto var(--space-1);\n}\n:where(html[data-message-density=\"compact\"]) [data-marks-bar] { width: calc(100% - 2 * var(--space-4)); }\n@media (max-width: 40.625rem) {\n  [data-marks-bar] { width: min(calc(100% - 2 * var(--space-3)), var(--buzz-message-width, 52rem)); }\n}\ndialog[data-jhedlund-threads]::backdrop { background: rgba(0,0,0,.4); }\n[data-threads-dots] { display: inline-flex; gap: 2px; align-items: center; }\n[data-threads-dots] > span { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: jhedlund-threads-dot 1.2s infinite ease-in-out; }\n[data-threads-dots] > span:nth-child(2) { animation-delay: .15s; }\n[data-threads-dots] > span:nth-child(3) { animation-delay: .3s; }\n@keyframes jhedlund-threads-dot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }\n@media (prefers-reduced-motion: reduce) { [data-threads-dots] > span { animation: none; opacity: .6; } }\n/* The timeline title chip sits on its message's side, like the host's\n   replies row (right under your own messages), with its pin and done toggles\n   on the outer side so revealing them never moves the title. */\n[data-jhedlund-threads][data-thread-chip] { display: flex; max-width: 100%; align-self: flex-start; }\n[data-viewer-message] [data-jhedlund-threads][data-thread-chip] { align-self: flex-end; margin-inline-end: var(--space-3); }\n[data-jhedlund-threads][data-thread-chip] > [data-row] { display: flex; align-items: center; min-width: 0; max-width: 100%; }\n[data-jhedlund-threads][data-thread-chip] [data-row]:hover { background: none; }\n[data-jhedlund-threads] [data-chip-marks] { display: inline-flex; flex: none; }\n[data-viewer-message] [data-jhedlund-threads] [data-chip-marks] { order: -1; }\n[data-jhedlund-threads] [data-chip-error] { padding-inline: var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }\n[data-viewer-message] [data-jhedlund-threads] [data-chip-error] { order: -2; }\n/* Trial: a done thread's title dimmed in the channel. */\n[data-jhedlund-threads][data-thread-chip][data-done] [data-chip-title] { opacity: .6; }\n";
+var at = "\n[data-jhedlund-threads] [data-reveal] { opacity: 0; }\n[data-jhedlund-threads] [data-row]:hover [data-reveal],\n[data-jhedlund-threads] [data-row]:has(:focus-visible) [data-reveal] { opacity: 1; }\n@media (hover: none) { [data-jhedlund-threads] [data-reveal] { opacity: 1; } }\n[data-jhedlund-threads] [data-row]:hover { background: var(--surface-hover, rgba(127,127,127,.08)); }\n/* A pinned row's gutter pin: dim at rest, full on hover or focus. */\n[data-jhedlund-threads] [data-pin-on] { opacity: .55; }\n[data-jhedlund-threads] [data-row]:hover [data-pin-on],\n[data-jhedlund-threads] [data-pin-on]:has(:focus-visible) { opacity: 1; }\n/* Compact (pinned) rows: one line with \"channel · age\" on the right, back to\n   two lines with it under the title when the list is too narrow for both. */\n[data-jhedlund-threads] [data-threads-list] { container-type: inline-size; }\n[data-jhedlund-threads] [data-compact] { padding-block: 0; }\n[data-jhedlund-threads] [data-meta-below] { display: none; }\n@container (max-width: 43rem) {\n  [data-jhedlund-threads] [data-compact] { padding-block: var(--space-1); }\n  [data-jhedlund-threads] [data-meta-inline] { display: none; }\n  [data-jhedlund-threads] [data-meta-below] { display: block; }\n}\n/* The in-thread marks bar lines up with the composer below it: the host's\n   composer width and centering, full width in compact density, narrower\n   gutters on small windows. */\n[data-marks-bar] {\n  display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1);\n  box-sizing: border-box;\n  width: min(calc(100% - 2 * var(--space-4)), var(--buzz-message-width, 52rem));\n  margin: 0 auto var(--space-1);\n}\n:where(html[data-message-density=\"compact\"]) [data-marks-bar] { width: calc(100% - 2 * var(--space-4)); }\n@media (max-width: 40.625rem) {\n  [data-marks-bar] { width: min(calc(100% - 2 * var(--space-3)), var(--buzz-message-width, 52rem)); }\n}\ndialog[data-jhedlund-threads]::backdrop { background: rgba(0,0,0,.4); }\n[data-threads-dots] { display: inline-flex; gap: 2px; align-items: center; }\n[data-threads-dots] > span { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: jhedlund-threads-dot 1.2s infinite ease-in-out; }\n[data-threads-dots] > span:nth-child(2) { animation-delay: .15s; }\n[data-threads-dots] > span:nth-child(3) { animation-delay: .3s; }\n@keyframes jhedlund-threads-dot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }\n@media (prefers-reduced-motion: reduce) { [data-threads-dots] > span { animation: none; opacity: .6; } }\n/* The timeline title chip sits on its message's side, like the host's\n   replies row (right under your own messages), with its pin and done toggles\n   on the outer side so revealing them never moves the title. */\n[data-jhedlund-threads][data-thread-chip] { display: flex; max-width: 100%; align-self: flex-start; }\n[data-viewer-message] [data-jhedlund-threads][data-thread-chip] { align-self: flex-end; margin-inline-end: var(--space-3); }\n[data-jhedlund-threads][data-thread-chip] > [data-row] { display: flex; align-items: center; min-width: 0; max-width: 100%; }\n[data-jhedlund-threads][data-thread-chip] [data-row]:hover { background: none; }\n[data-jhedlund-threads] [data-chip-marks] { display: inline-flex; flex: none; }\n[data-viewer-message] [data-jhedlund-threads] [data-chip-marks] { order: -1; }\n[data-jhedlund-threads] [data-chip-error] { padding-inline: var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }\n[data-viewer-message] [data-jhedlund-threads] [data-chip-error] { order: -2; }\n/* Trial: a done thread's title dimmed in the channel (text only; the check\n   stays full strength). .45 is the floor: about 3:1 on a dark theme. */\n[data-jhedlund-threads][data-thread-chip][data-done] [data-chip-title] { opacity: .45; }\n";
 // src/threadMarks.tsx
 function ot({ session: e, channelId: t, threadRootId: n }) {
 	let r = e.viewer;
@@ -976,7 +982,7 @@ function st(e, t, n, r, i) {
 		root: r,
 		channel: n,
 		titledAt: i.updatedAt
-	}, l, u), h = {
+	}, l, u), h = p && d, g = {
 		root: r,
 		channel: n,
 		activeAt: m
@@ -984,11 +990,11 @@ function st(e, t, n, r, i) {
 	return {
 		ready: !0,
 		pinned: f,
-		done: p,
+		done: h,
 		activityReady: d,
 		error: c,
-		togglePin: () => o(Y("pins", h, !f)),
-		toggleDone: () => o(Y("done", h, !p, l))
+		togglePin: () => o(Y("pins", g, !f)),
+		toggleDone: () => o(Y("done", g, !h, l))
 	};
 }
 function ct({ session: e, viewer: t, channel: n, root: r }) {
@@ -1007,8 +1013,8 @@ function ct({ session: e, viewer: t, channel: n, root: r }) {
 	}, l), /* @__PURE__ */ M.createElement(lt, {
 		on: s,
 		label: s ? "Done" : "Mark done",
-		hint: s ? "Done — click to reopen" : c ? "Mark this thread done" : "Loading the thread's replies…",
-		disabled: !s && !c,
+		hint: c ? s ? "Done — click to reopen" : "Mark this thread done" : "Loading the thread's replies…",
+		disabled: !c,
 		icon: s ? /* @__PURE__ */ M.createElement($e, null) : /* @__PURE__ */ M.createElement(Qe, null),
 		onClick: a.toggleDone
 	}), /* @__PURE__ */ M.createElement(lt, {
@@ -1067,7 +1073,7 @@ function ft({ session: e, viewer: t, channel: n, root: r, title: i, openThread: 
 		title: i.title,
 		openThread: a
 	});
-	let { pinned: l, activityReady: u } = o, d = o.done && u, f = (e, t) => {
+	let { pinned: l, done: u, activityReady: d } = o, f = (e, t) => {
 		c((t) => ({
 			...t,
 			[e]: void 0
@@ -1080,7 +1086,7 @@ function ft({ session: e, viewer: t, channel: n, root: r, title: i, openThread: 
 		title: i.title,
 		openThread: a,
 		pinned: l,
-		done: d
+		done: u
 	}, /* @__PURE__ */ M.createElement("span", {
 		"data-reveal": "",
 		"data-chip-marks": "",
@@ -1088,11 +1094,11 @@ function ft({ session: e, viewer: t, channel: n, root: r, title: i, openThread: 
 		"aria-label": `Thread marks for ${i.title}`
 	}, /* @__PURE__ */ M.createElement(lt, {
 		iconOnly: !0,
-		on: d,
-		label: d ? "Done" : "Mark done",
-		hint: u ? d ? "Done — click to reopen" : "Mark this thread done" : "Loading the thread's replies…",
-		disabled: !u,
-		icon: d ? /* @__PURE__ */ M.createElement($e, null) : /* @__PURE__ */ M.createElement(Qe, null),
+		on: u,
+		label: u ? "Done" : "Mark done",
+		hint: d ? u ? "Done — click to reopen" : "Mark this thread done" : "Loading the thread's replies…",
+		disabled: !d,
+		icon: u ? /* @__PURE__ */ M.createElement($e, null) : /* @__PURE__ */ M.createElement(Qe, null),
 		onClick: () => f("done", o.toggleDone)
 	}), /* @__PURE__ */ M.createElement(lt, {
 		iconOnly: !0,
@@ -1636,38 +1642,38 @@ function Rt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 		channelId: e.channel,
 		messageId: e.root,
 		threadRootId: e.root
-	}), H = !!g && !m.readOnly, U = (e, t = !1) => {
-		let n = !!g?.pins[e.root], r = I(e), i = !r && he(g?.done[e.root], e.activeAt, L(e)), a = A.working.get(h(e.channel, e.root)), s = a && `${a.agents.length === 1 ? "An agent is" : `${a.agents.length} agents are`} working${a.startedAt === void 0 ? "" : ` for ${Fe(a.startedAt, z)}`}`, c = `${o.get(e.channel) ?? "Conversation"} · ${Ie(e.activeAt, z)}`;
+	}), H = !!g && !m.readOnly, U = (t, n = !1) => {
+		let r = !!g?.pins[t.root], i = I(t), a = !i && he(g?.done[t.root], t.activeAt, L(t)), s = V(e).known(t.channel, t.root), c = A.working.get(h(t.channel, t.root)), l = c && `${c.agents.length === 1 ? "An agent is" : `${c.agents.length} agents are`} working${c.startedAt === void 0 ? "" : ` for ${Fe(c.startedAt, z)}`}`, u = `${o.get(t.channel) ?? "Conversation"} · ${Ie(t.activeAt, z)}`;
 		return /* @__PURE__ */ M.createElement("li", {
-			key: `${e.channel} ${e.root}`,
+			key: `${t.channel} ${t.root}`,
 			style: { listStyle: "none" }
-		}, b === e.root ? /* @__PURE__ */ M.createElement("div", { style: {
+		}, b === t.root ? /* @__PURE__ */ M.createElement("div", { style: {
 			padding: "var(--space-1) var(--space-2)",
 			paddingInlineStart: H ? Nt : "var(--space-2)"
 		} }, /* @__PURE__ */ M.createElement(Lt, {
-			title: e.title,
-			onDone: (t) => t === void 0 ? x(void 0) : void ae(e, t)
+			title: t.title,
+			onDone: (e) => e === void 0 ? x(void 0) : void ae(t, e)
 		})) : /* @__PURE__ */ M.createElement("div", {
 			"data-row": "",
-			"data-compact": t ? "" : void 0,
-			onContextMenu: (t) => {
-				O && !S && (t.preventDefault(), x(e.root));
+			"data-compact": n ? "" : void 0,
+			onContextMenu: (e) => {
+				O && !S && (e.preventDefault(), x(t.root));
 			},
 			style: {
 				position: "relative",
 				display: "flex",
 				alignItems: "center",
 				gap: "var(--space-2)",
-				...!t && { paddingBlock: "var(--space-1)" },
+				...!n && { paddingBlock: "var(--space-1)" },
 				paddingInlineStart: H ? 0 : "var(--space-2)",
 				paddingInlineEnd: "var(--space-1)",
 				borderRadius: "var(--radius-control, 6px)"
 			}
 		}, /* @__PURE__ */ M.createElement("button", {
 			type: "button",
-			"aria-label": `Open ${e.title}`,
-			"aria-busy": S === e.root || void 0,
-			onClick: () => ue(e),
+			"aria-label": `Open ${t.title}`,
+			"aria-busy": S === t.root || void 0,
+			onClick: () => ue(t),
 			style: {
 				position: "absolute",
 				inset: 0,
@@ -1678,8 +1684,8 @@ function Rt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 				cursor: "pointer"
 			}
 		}), H && /* @__PURE__ */ M.createElement("span", {
-			"data-pin-on": n ? "" : void 0,
-			"data-reveal": n ? void 0 : "",
+			"data-pin-on": r ? "" : void 0,
+			"data-reveal": r ? void 0 : "",
 			style: {
 				position: "relative",
 				display: "flex",
@@ -1688,11 +1694,11 @@ function Rt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 		}, /* @__PURE__ */ M.createElement("button", {
 			type: "button",
 			style: $,
-			"aria-label": `${n ? "Unpin" : "Pin"} ${e.title}`,
-			"aria-pressed": n,
-			title: n ? "Unpin" : "Pin",
-			onClick: () => m.mark(Y("pins", e, !n))
-		}, n ? /* @__PURE__ */ M.createElement(Z, null) : /* @__PURE__ */ M.createElement(Ze, null))), /* @__PURE__ */ M.createElement("span", { style: {
+			"aria-label": `${r ? "Unpin" : "Pin"} ${t.title}`,
+			"aria-pressed": r,
+			title: r ? "Unpin" : "Pin",
+			onClick: () => m.mark(Y("pins", t, !r))
+		}, r ? /* @__PURE__ */ M.createElement(Z, null) : /* @__PURE__ */ M.createElement(Ze, null))), /* @__PURE__ */ M.createElement("span", { style: {
 			position: "relative",
 			display: "flex",
 			flexDirection: "column",
@@ -1708,12 +1714,12 @@ function Rt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 			className: "text-body",
 			style: {
 				...Pt,
-				color: r ? "var(--text-navigation-unread)" : "var(--text-navigation)",
-				fontWeight: r ? "var(--type-weight-semibold, 600)" : void 0
+				color: i ? "var(--text-navigation-unread)" : "var(--text-navigation)",
+				fontWeight: i ? "var(--type-weight-semibold, 600)" : void 0
 			}
-		}, e.title), r > 0 && /* @__PURE__ */ M.createElement("span", {
+		}, t.title), i > 0 && /* @__PURE__ */ M.createElement("span", {
 			className: "text-caption",
-			"aria-label": `${r} unread ${r === 1 ? "reply" : "replies"}`,
+			"aria-label": `${i} unread ${i === 1 ? "reply" : "replies"}`,
 			style: {
 				flex: "none",
 				minWidth: "1.25rem",
@@ -1723,11 +1729,11 @@ function Rt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 				background: "var(--affordance-prominent-mark)",
 				color: "var(--text-on-prominent, #fff)"
 			}
-		}, r)), /* @__PURE__ */ M.createElement("span", {
+		}, i)), /* @__PURE__ */ M.createElement("span", {
 			className: "text-caption text-subtle",
-			"data-meta-below": t ? "" : void 0,
+			"data-meta-below": n ? "" : void 0,
 			style: Pt
-		}, c)), /* @__PURE__ */ M.createElement("span", { style: {
+		}, u)), /* @__PURE__ */ M.createElement("span", { style: {
 			position: "relative",
 			display: "flex",
 			flex: "none"
@@ -1737,24 +1743,29 @@ function Rt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 		}, /* @__PURE__ */ M.createElement("button", {
 			type: "button",
 			style: $,
-			"aria-label": `Rename ${e.title}`,
+			"aria-label": `Rename ${t.title}`,
 			title: "Rename (or right-click the row)",
 			disabled: !!S,
-			onClick: () => x(e.root)
-		}, /* @__PURE__ */ M.createElement(Xe, null))), r > 0 && /* @__PURE__ */ M.createElement("span", { "data-reveal": "" }, /* @__PURE__ */ M.createElement("button", {
+			onClick: () => x(t.root)
+		}, /* @__PURE__ */ M.createElement(Xe, null))), i > 0 && /* @__PURE__ */ M.createElement("span", { "data-reveal": "" }, /* @__PURE__ */ M.createElement("button", {
 			type: "button",
 			style: $,
-			"aria-label": `Mark ${e.title} read`,
+			"aria-label": `Mark ${t.title} read`,
 			title: "Mark read",
-			onClick: () => void le(e)
-		}, /* @__PURE__ */ M.createElement(et, null))), H && /* @__PURE__ */ M.createElement("span", { "data-reveal": i ? void 0 : "" }, /* @__PURE__ */ M.createElement("button", {
+			onClick: () => void le(t)
+		}, /* @__PURE__ */ M.createElement(et, null))), H && /* @__PURE__ */ M.createElement("span", { "data-reveal": a ? void 0 : "" }, /* @__PURE__ */ M.createElement("button", {
 			type: "button",
-			style: $,
-			"aria-label": `${i ? "Reopen" : "Mark done"} ${e.title}`,
-			"aria-pressed": i,
-			title: i ? "Reopen" : "Mark done",
-			onClick: () => m.mark(Y("done", e, !i, j(e.channel, e.root)))
-		}, i ? /* @__PURE__ */ M.createElement($e, null) : /* @__PURE__ */ M.createElement(Qe, null)))), t && /* @__PURE__ */ M.createElement("span", {
+			style: s ? $ : {
+				...$,
+				cursor: "default",
+				opacity: .5
+			},
+			"aria-label": `${a ? "Reopen" : "Mark done"} ${t.title}`,
+			"aria-pressed": a,
+			title: s ? a ? "Reopen" : "Mark done" : "Loading the thread's replies…",
+			disabled: !s,
+			onClick: () => m.mark(Y("done", t, !a, j(t.channel, t.root)))
+		}, a ? /* @__PURE__ */ M.createElement($e, null) : /* @__PURE__ */ M.createElement(Qe, null)))), n && /* @__PURE__ */ M.createElement("span", {
 			className: "text-caption text-subtle",
 			"data-meta-inline": "",
 			style: {
@@ -1763,10 +1774,10 @@ function Rt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 				pointerEvents: "none",
 				maxWidth: "45%"
 			}
-		}, c), a && /* @__PURE__ */ M.createElement("span", {
+		}, u), c && /* @__PURE__ */ M.createElement("span", {
 			className: "text-caption",
 			role: "img",
-			"aria-label": s,
+			"aria-label": l,
 			style: {
 				position: "relative",
 				pointerEvents: "none",
@@ -1777,7 +1788,7 @@ function Rt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 				color: "var(--text-subtle)",
 				fontVariantNumeric: "tabular-nums"
 			}
-		}, /* @__PURE__ */ M.createElement(it, null), a.startedAt !== void 0 && Fe(a.startedAt, z))));
+		}, /* @__PURE__ */ M.createElement(it, null), c.startedAt !== void 0 && Fe(c.startedAt, z))));
 	}, [W, de] = M.useState(!l);
 	M.useEffect(() => {
 		if (!W) return;
