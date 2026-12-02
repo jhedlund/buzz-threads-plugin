@@ -252,6 +252,7 @@ dialog[data-jhedlund-threads]::backdrop { background: rgba(0,0,0,.4); }
 [data-viewer-message] [data-jhedlund-threads] [data-chip-marks] { order: -1; }
 [data-jhedlund-threads] [data-chip-error] { padding-inline: var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 [data-viewer-message] [data-jhedlund-threads] [data-chip-error] { order: -2; }
-/* Trial: a done thread's title dimmed in the channel. */
-[data-jhedlund-threads][data-thread-chip][data-done] [data-chip-title] { opacity: .6; }
+/* Trial: a done thread's title dimmed in the channel (text only; the check
+   stays full strength). .45 is the floor: about 3:1 on a dark theme. */
+[data-jhedlund-threads][data-thread-chip][data-done] [data-chip-title] { opacity: .45; }
 `;
