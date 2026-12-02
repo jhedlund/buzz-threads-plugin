@@ -223,6 +223,19 @@ function createTitleStore(session: RelaySession): TitleStore {
  * that second (the frontier a done mark compares). */
 export type Frontier = Readonly<{ at: number; ids: readonly string[] }>;
 
+/** The newest of several views of one thread's activity; views of the same
+ * second pool their reply ids. */
+export function newestFrontier(candidates: Iterable<Frontier | undefined>) {
+  let best: Frontier | undefined;
+  for (const c of candidates) {
+    if (!c) continue;
+    if (!best || c.at > best.at) best = c;
+    else if (c.at === best.at)
+      best = { at: c.at, ids: [...new Set([...best.ids, ...c.ids])].sort() };
+  }
+  return best;
+}
+
 export type ActivityStore = Readonly<{
   /** By activityKey; titled threads with a known reply only. */
   snapshot(): ReadonlyMap<string, Frontier>;

@@ -196,10 +196,12 @@ export type Context = Readonly<{
     registerAccessory(accessory: {
       id: string;
       title: string;
-      placement: "message";
+      /** "composer" sits above a composer, the thread's when threadRootId is set. */
+      placement: "message" | "composer";
       component: ReactTypes.ComponentType<{
         session: RelaySession;
         channelId: string;
+        threadRootId?: string | undefined;
         message?: ChannelMessage;
         openThread?: () => boolean;
       }>;

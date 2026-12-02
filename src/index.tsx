@@ -4,7 +4,9 @@ import { NameThread, renameThread, TitleChip } from "./channel.tsx";
 import type { Context } from "./host.ts";
 import { bindReact, React } from "./react.ts";
 import { THREADS_ICON } from "./icon.ts";
+import { disposeMarksStates } from "./marksState.ts";
 import { disposeStores, titleStore } from "./stores.ts";
+import { ThreadMarks } from "./threadMarks.tsx";
 import { ThreadsBadge, ThreadsPage } from "./ThreadsPage.tsx";
 import { SCOPED_CSS, TagIcon } from "./ui.tsx";
 
@@ -18,6 +20,7 @@ export function apply(ctx: Context) {
 
   // Stores and the scoped stylesheet belong to this revision of the plugin.
   ctx.effect(() => disposeStores);
+  ctx.effect(() => disposeMarksStates);
   ctx.effect(() => {
     const style = document.createElement("style");
     style.dataset.plugin = PLUGIN_ID;
@@ -77,6 +80,14 @@ export function apply(ctx: Context) {
     title: "Thread name",
     placement: "message",
     component: TitleChip,
+  });
+
+  // Pin or finish a named thread from inside it.
+  ctx.conversation.registerAccessory({
+    id: "thread-marks",
+    title: "Thread pin and done",
+    placement: "composer",
+    component: ThreadMarks,
   });
 
   // Thread tabs show the shared title on hosts that let plugins name them.

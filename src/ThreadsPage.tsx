@@ -3,20 +3,13 @@
 // and pinned and done groups. Ported from buzz-app's ThreadsPage.tsx
 // (threads branch) onto host classes and tokens.
 import type { Navigation, RelayData, RelaySession } from "./host.ts";
-import {
-  applyChange,
-  type MarkChange,
-  type MarkKind,
-  marksStore,
-  partition,
-  type Saved,
-  isDone,
-} from "./marks.ts";
+import { partition, isDone } from "./marks.ts";
+import { markChange } from "./marksState.ts";
 import { React } from "./react.ts";
 import { relativeTime, workingDuration } from "./signals.ts";
 import { ChannelFilter } from "./ChannelFilter.tsx";
-import { readCache, writeCache, type PageCache } from "./cache.ts";
-import { activityStore, type Frontier, titleStore } from "./stores.ts";
+import { readCache, writeCache } from "./cache.ts";
+import { activityStore, type Frontier, newestFrontier, titleStore } from "./stores.ts";
 import { activityKey, normalizeTitle, type Row, writeTitle } from "./titles.ts";
 import {
   CaretDownIcon,
@@ -32,6 +25,7 @@ import {
   useActivity,
   useActivitySettled,
   useChannelNames,
+  useMarks,
   useRelay,
   useThreadSignals,
   useTitles,
@@ -40,8 +34,6 @@ import {
 const ALL = "";
 /** Longest a first open with nothing cached waits for reply times. */
 const COLD_WAIT_MS = 4000;
-/** How often an open page looks for a marks store another device created. */
-const STORE_LOOKUP_MS = 60_000;
 const message = (cause: unknown) =>
   cause instanceof Error ? cause.message : String(cause);
 
@@ -159,149 +151,6 @@ function TitleField({
   );
 }
 
-/** The marks each session last read or wrote, so a reopened page draws its
- * groups at once and the read on open only refreshes them. */
-const lastMarks = new WeakMap<object, Saved>();
-
-/** Saved marks plus queued changes. Reads and writes run one at a time, so a
- * read never lands after a later write it doesn't include, and each change
- * shows at once while it saves. */
-function useMarks(
-  session: RelaySession,
-  viewer: string,
-  generation: number,
-  cached?: PageCache["marks"],
-) {
-  const store = React.useMemo(() => marksStore(session, viewer), [session, viewer]);
-  const [saved, setSaved] = React.useState<Saved | undefined>(
-    () =>
-      lastMarks.get(session) ??
-      (cached && { channel: cached.channel, parsed: { status: "ok", marks: cached.marks } }),
-  );
-  const [pending, setPending] = React.useState<readonly MarkChange[]>([]);
-  const [error, setError] = React.useState<string>();
-  const [settled, setSettled] = React.useState(() => lastMarks.has(session) || !!cached);
-  const queue = React.useRef(Promise.resolve());
-  const keep = React.useCallback(
-    (next: Saved) => {
-      lastMarks.set(session, next);
-      setSaved(next);
-    },
-    [session],
-  );
-  React.useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    queue.current = queue.current.then(() =>
-      store
-        .load(AbortSignal.any([signal, AbortSignal.timeout(20_000)]))
-        .then((next) => {
-          if (!signal.aborted) keep(next);
-        })
-        .catch((cause) => {
-          if (!signal.aborted) setError(message(cause));
-        })
-        .finally(() => {
-          if (!signal.aborted) setSettled(true);
-        }),
-    );
-    return () => controller.abort();
-  }, [store, keep, generation]);
-  // Marks changed on another device reload here, queued with local writes
-  // so a reload never lands between a write and its result. Our own writes
-  // echo back too; reloading after them is harmless.
-  const channel = saved?.channel;
-  // Until a store exists there is no channel to follow, and the system
-  // channel another device creates never appears in the channel list, so
-  // look for it once a minute while the page is open.
-  React.useEffect(() => {
-    if (channel || !saved || saved.parsed.status !== "ok") return;
-    const controller = new AbortController();
-    const timer = setInterval(() => {
-      queue.current = queue.current.then(() =>
-        store
-          .load(AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]))
-          .then((next) => {
-            if (!controller.signal.aborted && next.channel) keep(next);
-          })
-          .catch(() => {}),
-      );
-    }, STORE_LOOKUP_MS);
-    return () => {
-      clearInterval(timer);
-      controller.abort();
-    };
-  }, [store, keep, channel, saved]);
-  React.useEffect(() => {
-    if (!channel) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const controller = new AbortController();
-    const stop = store.follow(channel, () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        queue.current = queue.current.then(() =>
-          store
-            .load(AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]))
-            .then((next) => {
-              if (!controller.signal.aborted) keep(next);
-            })
-            .catch(() => {}),
-        );
-      }, 300);
-    });
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-      stop();
-    };
-  }, [store, keep, channel]);
-  const marks = React.useMemo(() => {
-    if (saved?.parsed.status !== "ok") return undefined;
-    let shown = saved.parsed.marks;
-    for (const change of pending) shown = applyChange(shown, change);
-    return shown;
-  }, [saved, pending]);
-  /** `seen` is the thread's activity as shown when the person clicked: a
-   * done mark keeps it, so anything newer reopens the thread however long
-   * the write waits in the queue. */
-  const mark = React.useCallback(
-    (kind: MarkKind, row: Row, on: boolean, seen?: Frontier) => {
-      setError(undefined);
-      const change: MarkChange = {
-        kind,
-        root: row.root,
-        channel: row.channel,
-        on,
-        at: Date.now(),
-        ...(kind === "done" &&
-          on && {
-            activityAt: row.activeAt,
-            activityIds: seen?.at === row.activeAt ? seen.ids : [],
-          }),
-      };
-      setPending((current) => [...current, change]);
-      const settle = () => setPending((current) => current.filter((c) => c !== change));
-      queue.current = queue.current.then(async () => {
-        try {
-          keep(await store.write(change, AbortSignal.timeout(20_000)));
-        } catch (cause) {
-          setError(message(cause));
-          await store
-            .load(AbortSignal.timeout(20_000))
-            .then(keep)
-            .catch(() => {});
-        } finally {
-          settle();
-        }
-      });
-    },
-    [store, keep],
-  );
-  const readOnly =
-    saved?.parsed.status === "unreadable" ? saved.parsed.reason : undefined;
-  return { marks, mark, error, settled, readOnly, saved };
-}
-
 function ThreadsView({
   session,
   viewer,
@@ -328,8 +177,7 @@ function ThreadsView({
   );
   const activity = useActivity(session);
   const activitySettled = useActivitySettled(session);
-  const [generation, setGeneration] = React.useState(0);
-  const marksState = useMarks(session, viewer, generation, cache?.marks);
+  const marksState = useMarks(session, viewer, cache?.marks);
   const { marks } = marksState;
   const [saveError, setSaveError] = React.useState<string>();
   const [filter, setFilter] = React.useState(ALL);
@@ -343,7 +191,7 @@ function ThreadsView({
   const refresh = () => {
     setSaveError(undefined);
     activityStore(session).refresh();
-    setGeneration((g) => g + 1);
+    marksState.reload();
   };
 
   const signals = useThreadSignals(
@@ -356,19 +204,12 @@ function ThreadsView({
   const frontierOf = React.useCallback(
     (channel: string, root: string): Frontier | undefined => {
       const key = activityKey(channel, root);
-      const candidates: Frontier[] = [];
-      const live = activity.get(key);
-      if (live) candidates.push(live);
       const latest = signals.latest.get(key);
-      if (latest && latest.id !== root) candidates.push({ at: latest.at, ids: [latest.id] });
-      const cached = cache?.activity[key];
-      if (cached && !activitySettled) candidates.push(cached);
-      let best: Frontier | undefined;
-      for (const c of candidates)
-        if (!best || c.at > best.at) best = c;
-        else if (c.at === best.at)
-          best = { at: c.at, ids: [...new Set([...best.ids, ...c.ids])].sort() };
-      return best;
+      return newestFrontier([
+        activity.get(key),
+        latest && latest.id !== root ? { at: latest.at, ids: [latest.id] } : undefined,
+        activitySettled ? undefined : cache?.activity[key],
+      ]);
     },
     [activity, signals.latest, cache, activitySettled],
   );
@@ -649,7 +490,9 @@ function ThreadsView({
                       aria-label={`${done ? "Reopen" : "Mark done"} ${row.title}`}
                       aria-pressed={done}
                       title={done ? "Reopen" : "Mark done"}
-                      onClick={() => marksState.mark("done", row, !done, frontierOf(row.channel, row.root))}
+                      onClick={() =>
+                        marksState.mark(markChange("done", row, !done, frontierOf(row.channel, row.root)))
+                      }
                     >
                       {done ? <CheckCircleFilledIcon /> : <CheckCircleIcon />}
                     </button>
@@ -661,7 +504,7 @@ function ThreadsView({
                       aria-label={`${pinned ? "Unpin" : "Pin"} ${row.title}`}
                       aria-pressed={pinned}
                       title={pinned ? "Unpin" : "Pin"}
-                      onClick={() => marksState.mark("pins", row, !pinned)}
+                      onClick={() => marksState.mark(markChange("pins", row, !pinned))}
                     >
                       {pinned ? <PinFilledIcon /> : <PinIcon />}
                     </button>

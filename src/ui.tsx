@@ -2,7 +2,10 @@
 // (1.5px strokes, currentColor), since plugins can't import the design system.
 import type { RelayData, RelaySession } from "./host.ts";
 import { React } from "./react.ts";
-import { activityStore, titleStore } from "./stores.ts";
+import type { Marks } from "./marks.ts";
+import { marksState } from "./marksState.ts";
+import { activityStore, newestFrontier, titleStore } from "./stores.ts";
+import { activityKey } from "./titles.ts";
 import { latestByThread, workingByThread, unreadByThread, type ThreadWork } from "./signals.ts";
 
 export function useRelay(relay: RelayData) {
@@ -29,6 +32,33 @@ export function useActivity(session: RelaySession) {
 export function useActivitySettled(session: RelaySession) {
   const store = activityStore(session);
   return React.useSyncExternalStore(store.subscribe, store.settled, store.settled);
+}
+
+/** The session's shared pinned and done marks, seeded from a cached record
+ * when nothing is held yet. */
+export function useMarks(
+  session: RelaySession,
+  viewer: string,
+  cached?: { channel?: string | undefined; marks: Marks } | undefined,
+) {
+  const state = marksState(session, viewer);
+  React.useMemo(() => state.seed(cached), [state, cached]);
+  const view = React.useSyncExternalStore(state.subscribe, state.snapshot, state.snapshot);
+  return { ...view, mark: state.mark, reload: state.reload };
+}
+
+/** One titled thread's newest activity: replies read or seen live, and the
+ * session's thread activity for its channel, newest wins. */
+export function useThreadActivity(session: RelaySession, channelId: string, rootId: string) {
+  const activity = useActivity(session);
+  const signals = useThreadSignals(session, React.useMemo(() => [channelId], [channelId]));
+  const key = activityKey(channelId, rootId);
+  const latest = signals.latest.get(key);
+  const frontier = newestFrontier([
+    activity.get(key),
+    latest && latest.id !== rootId ? { at: latest.at, ids: [latest.id] } : undefined,
+  ]);
+  return { frontier, unread: signals.unread.get(key) ?? 0 };
 }
 
 export function useChannelNames(session: RelaySession) {

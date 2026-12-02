@@ -11,12 +11,17 @@ and keeping track of them.
 - **In the channel:** a thread's name shows under its first message and opens
   the thread. Name a thread with **Name thread…** in a message's menu, or
   from the Threads page.
+- **Inside a named thread:** **Pin** and **Mark done** sit above its reply box
+  and show whether the thread is already pinned or done, so you can file it
+  without going back to the Threads page.
 - **Agents** get a `threads_title` tool and a short standing instruction to
   name threads they're asked into or start themselves.
 
 ![The Threads page: a pinned thread, named threads across channels, and an agent working in one](docs/threads-page.png)
 
 ![A channel with named threads, and a thread tab showing its name](docs/channel-and-tab.png)
+
+![Inside a pinned thread: Mark done and Pinned above the reply box](docs/thread-marks.png)
 
 Names are shared with everyone in the channel, agents included. Pins and done
 marks are private: they live in one record in a private channel only you are
