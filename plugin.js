@@ -95,7 +95,7 @@ async function y(n, r, i, a, o = Date.now()) {
 		]
 	};
 }
-async function ee(n, r, i) {
+async function b(n, r, i) {
 	let a = [], o = !1;
 	for (let l = 0; l < r.length; l += 100) {
 		let u = r.slice(l, l + 100), d = await n([{
@@ -116,8 +116,8 @@ async function ee(n, r, i) {
 		partial: o
 	};
 }
-var b = 4;
-async function x(e, t, r, i, a) {
+var x = 4;
+async function S(e, t, r, i, a) {
 	let o = /* @__PURE__ */ new Map(), s = /* @__PURE__ */ new Map();
 	for (let { channel: e, root: n } of t) s.set(e, [...s.get(e) ?? [], n]);
 	let c = [];
@@ -147,14 +147,14 @@ async function x(e, t, r, i, a) {
 		}
 		return l();
 	};
-	return await Promise.all(Array.from({ length: b }, l)), o;
+	return await Promise.all(Array.from({ length: x }, l)), o;
 }
-var S = class extends Error {
+var C = class extends Error {
 	constructor() {
 		super("Someone else changed this thread's title. Refresh to see the current one.");
 	}
-}, C = (e) => /^conflict:|artifact head changed|artifact identity is taken/.test(e), w = (e) => e?.reason?.toString() ?? (e instanceof Error ? e.message : String(e));
-async function T(t, n, r, i) {
+}, w = (e) => /^conflict:|artifact head changed|artifact identity is taken/.test(e), T = (e) => e?.reason?.toString() ?? (e instanceof Error ? e.message : String(e));
+async function E(t, n, r, i) {
 	let a = await t([{
 		kinds: [e],
 		"#h": [n],
@@ -164,31 +164,31 @@ async function T(t, n, r, i) {
 	}], { signal: i }), [o] = a;
 	return a.length === 1 && o && c(o, "d") === r ? o : void 0;
 }
-async function E(e, t, n) {
+async function D(e, t, n) {
 	let r = await e.sign(t, n);
 	try {
 		await e.publish(r, n);
 	} catch (e) {
-		let t = w(e);
+		let t = T(e);
 		if (/^duplicate:/.test(t)) return r;
-		throw C(t) ? new S() : Error(t);
+		throw w(t) ? new C() : Error(t);
 	}
 	return r;
 }
-async function te(e, t, n, r, i) {
-	let a = await T(e, n.channel, await s(n.root), i), o = a && {
+async function ee(e, t, n, r, i) {
+	let a = await E(e, n.channel, await s(n.root), i), o = a && {
 		id: a.id,
 		deleted: c(a, "op") === "delete",
 		title: c(a, "title")
 	}, l = o && !o.deleted ? o.id : void 0;
-	if (l !== n.revision) throw new S();
+	if (l !== n.revision) throw new C();
 	let u = v(o, r);
 	if (u.op === "unchanged") return l;
-	let d = await E(t, await y(n.channel, n.root, u, r), i);
+	let d = await D(t, await y(n.channel, n.root, u, r), i);
 	return r === void 0 ? void 0 : d.id;
 }
 // src/agent.ts
-var ne = "threads_title", re = "A thread's shared title, shown to everyone in the channel. thread: any message id in the thread (default: the thread you are working in). Without title, reads it; with title, sets it. if_unset: true names the thread only if nobody has.", D = {
+var te = "threads_title", ne = "A thread's shared title, shown to everyone in the channel. thread: any message id in the thread (default: the thread you are working in). Without title, reads it; with title, sets it. if_unset: true names the thread only if nobody has.", re = {
 	type: "object",
 	properties: {
 		title: { type: "string" },
@@ -244,7 +244,7 @@ async function j(t, n, r) {
 		try {
 			return await p({ op: "create" });
 		} catch (e) {
-			if (!C(A(e))) throw e;
+			if (!w(A(e))) throw e;
 		}
 		let e = await u();
 		if (e && !e.deleted) return `Already titled: ${e.title ?? ""}`;
@@ -255,7 +255,7 @@ async function j(t, n, r) {
 				prev: e.id
 			});
 		} catch (e) {
-			if (!C(A(e))) throw e;
+			if (!w(A(e))) throw e;
 			return `Already titled: ${(await u())?.title ?? ""}`;
 		}
 	}
@@ -264,7 +264,7 @@ async function j(t, n, r) {
 	try {
 		return await p(m);
 	} catch (e) {
-		throw C(A(e)) ? Error("Someone changed the title at the same moment; read it and try again.") : e;
+		throw w(A(e)) ? Error("Someone changed the title at the same moment; read it and try again.") : e;
 	}
 }
 // src/react.ts
@@ -301,7 +301,7 @@ function se(e) {
 			error: void 0
 		});
 		let s = new AbortController(), { signal: c } = s, l = /* @__PURE__ */ new Set(), u = /* @__PURE__ */ new Set(), d, f, p = 0, m = !1, _ = /* @__PURE__ */ new Set(), v = (e, t) => {
-			m = !0, ee(i, e, c).then((i) => {
+			m = !0, b(i, e, c).then((i) => {
 				if (c.aborted) return;
 				let a = new Map(t ? [] : [...n.titles ?? []].filter(([, t]) => !e.includes(t.channel)));
 				for (let e of i.titles) a.set(h(e.channel, e.root), e);
@@ -330,7 +330,7 @@ function se(e) {
 			if (clearTimeout(d), d = void 0, m) return;
 			let e = [...l];
 			l.clear(), e.length && v(e, !1);
-		}, b = e.artifacts.follow(t, (e) => {
+		}, x = e.artifacts.follow(t, (e) => {
 			g(e, o).then((e) => {
 				if (!c.aborted && e.size) {
 					for (let t of e) u.has(t) || l.add(t);
@@ -339,7 +339,7 @@ function se(e) {
 			});
 		});
 		v(t, !0), a = () => {
-			s.abort(), clearTimeout(d), clearTimeout(f), b();
+			s.abort(), clearTimeout(d), clearTimeout(f), x();
 		};
 	}, c = () => {
 		let t = e.channels.list();
@@ -407,7 +407,7 @@ function le(e) {
 		if (!d.length) return;
 		for (let [e] of d) a.add(e);
 		let h = /* @__PURE__ */ new Map(), _ = /* @__PURE__ */ new Set(), v = u.signal;
-		f++, x((t, n) => e.read(t, n), d.map(([, e]) => e), v, h, _).then((e) => {
+		f++, S((t, n) => e.read(t, n), d.map(([, e]) => e), v, h, _).then((e) => {
 			if (v.aborted) return;
 			for (let [e] of d) _.has(e) || o.add(e);
 			for (let e of _) a.delete(e);
@@ -565,7 +565,7 @@ function ye(t, n) {
 		}), n)?.id;
 	}, s = async (e, t) => {
 		if (!r) throw Error("This community can't read thread marks.");
-		return T(r, e, await o(e, U), t);
+		return E(r, e, await o(e, U), t);
 	}, l;
 	async function u(e) {
 		if (l ??= await a(e), !l) return { parsed: {
@@ -624,7 +624,7 @@ function ye(t, n) {
 						marks: d
 					}
 				};
-				if (!C(n) || t >= 3) throw Error(C(n) ? "Thread marks kept changing on another device. Try again." : n);
+				if (!w(n) || t >= 3) throw Error(w(n) ? "Thread marks kept changing on another device. Try again." : n);
 			}
 		}
 	}
@@ -649,7 +649,7 @@ var be = 6e4, xe = 300, Se = 2e4, Ce = {
 	now: () => Date.now()
 }, we = (e) => e instanceof Error ? e.message : String(e);
 function Te(e, t, n = Ce) {
-	let r = ye(e, t), i = /* @__PURE__ */ new Set(), a, o = [], s, c = !1, l = { settled: c }, u = Promise.resolve(), d = !1, f = new AbortController(), p = -Infinity, m, h = 0, g = !1, _ = !1, v = 0, y, ee = () => i.size > 0, b = () => !a || g || n.now() - p > 15e3, x = () => {
+	let r = ye(e, t), i = /* @__PURE__ */ new Set(), a, o = [], s, c = !1, l = { settled: c }, u = Promise.resolve(), d = !1, f = new AbortController(), p = -Infinity, m, h = 0, g = !1, _ = !1, v = 0, y, b = () => i.size > 0, x = () => !a || g || n.now() - p > 15e3, S = () => {
 		let e;
 		if (a?.parsed.status === "ok") {
 			e = a.parsed.marks;
@@ -663,36 +663,36 @@ function Te(e, t, n = Ce) {
 			readOnly: a?.parsed.status === "unreadable" ? a.parsed.reason : void 0
 		};
 		for (let e of [...i]) e();
-	}, S = (e) => {
+	}, C = (e) => {
 		if (d) return;
 		let t = e.channel !== a?.channel;
-		a = e, p = n.now(), x(), t && m && E();
-	}, C = () => AbortSignal.any([f.signal, AbortSignal.timeout(Se)]), w = (e) => {
+		a = e, p = n.now(), S(), t && m && D();
+	}, w = () => AbortSignal.any([f.signal, AbortSignal.timeout(Se)]), T = (e) => {
 		u = u.then(() => d ? void 0 : e());
-	}, T = (e) => w(() => {
+	}, E = (e) => T(() => {
 		let t = h;
-		return r.load(C()).then((e) => {
-			d || (v = 0, h === t && (g = !1), _ && (_ = !1, s = void 0), S(e));
+		return r.load(w()).then((e) => {
+			d || (v = 0, h === t && (g = !1), _ && (_ = !1, s = void 0), C(e));
 		}).catch((t) => {
-			d || (v++, (e || _ || !a) && (s = we(t), _ = !0, x()), ee() && y === void 0 && (y = n.after(F(v), () => {
-				y = void 0, ee() && T(!1);
+			d || (v++, (e || _ || !a) && (s = we(t), _ = !0, S()), b() && y === void 0 && (y = n.after(F(v), () => {
+				y = void 0, b() && E(!1);
 			})));
 		}).finally(() => {
-			!d && !c && (c = !0, x());
+			!d && !c && (c = !0, S());
 		});
-	}), E = () => {
+	}), D = () => {
 		m?.();
 		let e = a?.channel;
 		if (e) {
 			let t, i = r.follow(e, () => {
-				h++, g = !0, t !== void 0 && n.cancel(t), t = n.after(xe, () => T(!1));
+				h++, g = !0, t !== void 0 && n.cancel(t), t = n.after(xe, () => E(!1));
 			});
 			m = () => {
 				t !== void 0 && n.cancel(t), i();
 			};
 		} else {
 			let e = n.every(be, () => {
-				a && !a.channel && a.parsed.status === "ok" && T(!1);
+				a && !a.channel && a.parsed.status === "ok" && E(!1);
 			});
 			m = () => n.cancel(e);
 		}
@@ -700,25 +700,25 @@ function Te(e, t, n = Ce) {
 	return {
 		snapshot: () => l,
 		subscribe(e) {
-			return d ? () => {} : (i.add(e), i.size === 1 && (b() && T(!0), E()), () => {
+			return d ? () => {} : (i.add(e), i.size === 1 && (x() && E(!0), D()), () => {
 				i.delete(e) && !i.size && (m?.(), m = void 0, y !== void 0 && n.cancel(y), y = void 0, a && !g && !_ && (p = n.now()));
 			});
 		},
 		reload() {
-			s = void 0, _ = !1, x(), T(!0);
+			s = void 0, _ = !1, S(), E(!0);
 		},
 		mark(e) {
 			if (d) return Promise.resolve(void 0);
-			s = void 0, _ = !1, o = [...o, e], x();
+			s = void 0, _ = !1, o = [...o, e], S();
 			let t;
-			return w(async () => {
+			return T(async () => {
 				try {
-					S(await r.write(e, C()));
+					C(await r.write(e, w()));
 				} catch (e) {
 					if (d) return;
-					s = t = we(e), await r.load(C()).then(S).catch(() => {});
+					s = t = we(e), await r.load(w()).then(C).catch(() => {});
 				} finally {
-					o = o.filter((t) => t !== e), d || x();
+					o = o.filter((t) => t !== e), d || S();
 				}
 			}), u.then(() => t);
 		},
@@ -729,7 +729,7 @@ function Te(e, t, n = Ce) {
 					status: "ok",
 					marks: e.marks
 				}
-			}, c = !0, x(), m && E());
+			}, c = !0, S(), m && D());
 		},
 		dispose() {
 			d = !0, f.abort(), f = new AbortController(), m?.(), m = void 0, i.clear(), y !== void 0 && n.cancel(y), y = void 0;
@@ -854,7 +854,7 @@ function Ue(e, t, n) {
 	};
 }
 function We(e, t, n) {
-	let r = Be(e), i = qe(e, M.useMemo(() => [t], [t])), a = h(t, n), o = i.latest.get(a);
+	let r = Be(e), i = X(e, M.useMemo(() => [t], [t])), a = h(t, n), o = i.latest.get(a);
 	return {
 		frontier: ce([r.get(a), o && o.id !== n ? {
 			at: o.at,
@@ -876,7 +876,7 @@ var Ke = (e, t) => JSON.stringify([
 	[...t.latest],
 	[...t.working]
 ]);
-function qe(e, t) {
+function X(e, t) {
 	let n = [...new Set(t)].sort().join(","), r = M.useMemo(() => {
 		let t = n ? n.split(",") : [], r;
 		return {
@@ -898,7 +898,7 @@ function qe(e, t) {
 	}, [e, n]);
 	return M.useSyncExternalStore(r.subscribe, r.read, r.read);
 }
-var X = (e, t = !1) => function(n) {
+var Z = (e, t = !1) => function(n) {
 	let r = n.size ?? 16;
 	return /* @__PURE__ */ M.createElement("svg", {
 		width: r,
@@ -915,11 +915,11 @@ var X = (e, t = !1) => function(n) {
 		key: e,
 		d: e
 	})));
-}, Je = X([
+}, qe = Z([
 	"M4 5h16v10H9l-5 4z",
 	"M8 9h8",
 	"M8 12h5"
-]), Ye = X(["M3 12V4h8l9 9-8 8z", "M7.5 7.5h.01"]), Xe = X(["M4 20h4L19 9l-4-4L4 16z", "M13.5 6.5l4 4"]), Ze = X(["M9 4h6l-1 6 4 4H6l4-4z", "M12 14v6"]), Qe = X(["M9 4h6l-1 6 4 4H6l4-4z", "M12 14v6"], !0), $e = X(["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M8 12l3 3 5-6"]), et = function(e) {
+]), Je = Z(["M3 12V4h8l9 9-8 8z", "M7.5 7.5h.01"]), Ye = Z(["M4 20h4L19 9l-4-4L4 16z", "M13.5 6.5l4 4"]), Xe = Z(["M9 4h6l-1 6 4 4H6l4-4z", "M12 14v6"]), Ze = Z(["M9 4h6l-1 6 4 4H6l4-4z", "M12 14v6"], !0), Qe = Z(["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M8 12l3 3 5-6"]), $e = function(e) {
 	let t = e.size ?? 16, n = `jhedlund-threads-check-${M.useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
 	return /* @__PURE__ */ M.createElement("svg", {
 		width: t,
@@ -946,30 +946,30 @@ var X = (e, t = !1) => function(n) {
 		fill: "currentColor",
 		mask: `url(#${n})`
 	}));
-}, tt = X(["M2 13l4 4 8-9", "M10 15l2 2 8-9"]), nt = X([
+}, et = Z(["M2 13l4 4 8-9", "M10 15l2 2 8-9"]), tt = Z([
 	"M20 11a8 8 0 0 0-14-4.5L4 9",
 	"M4 4v5h5",
 	"M4 13a8 8 0 0 0 14 4.5l2-2.5",
 	"M20 20v-5h-5"
-]), rt = X(["M9 6l6 6-6 6"]), it = X(["M6 9l6 6 6-6"]);
-function at() {
+]), nt = Z(["M9 6l6 6-6 6"]), rt = Z(["M6 9l6 6 6-6"]);
+function it() {
 	return /* @__PURE__ */ M.createElement("span", {
 		"data-threads-dots": "",
 		"aria-hidden": "true"
 	}, /* @__PURE__ */ M.createElement("span", null), /* @__PURE__ */ M.createElement("span", null), /* @__PURE__ */ M.createElement("span", null));
 }
-var ot = "\n[data-jhedlund-threads] [data-reveal] { opacity: 0; }\n[data-jhedlund-threads] [data-row]:hover [data-reveal],\n[data-jhedlund-threads] [data-row]:has(:focus-visible) [data-reveal] { opacity: 1; }\n@media (hover: none) { [data-jhedlund-threads] [data-reveal] { opacity: 1; } }\n[data-jhedlund-threads] [data-row]:hover { background: var(--surface-hover, rgba(127,127,127,.08)); }\n/* A pinned row's gutter pin: dim at rest, full on hover or focus. */\n[data-jhedlund-threads] [data-pin-on] { opacity: .55; }\n[data-jhedlund-threads] [data-row]:hover [data-pin-on],\n[data-jhedlund-threads] [data-pin-on]:has(:focus-visible) { opacity: 1; }\n/* Compact (pinned) rows: one line with \"channel · age\" on the right, back to\n   two lines with it under the title when the list is too narrow for both. */\n[data-jhedlund-threads] [data-threads-list] { container-type: inline-size; }\n[data-jhedlund-threads] [data-compact] { padding-block: 0; }\n[data-jhedlund-threads] [data-meta-below] { display: none; }\n@container (max-width: 43rem) {\n  [data-jhedlund-threads] [data-compact] { padding-block: var(--space-1); }\n  [data-jhedlund-threads] [data-meta-inline] { display: none; }\n  [data-jhedlund-threads] [data-meta-below] { display: block; }\n}\n/* The in-thread marks bar lines up with the composer below it: the host's\n   composer width and centering, full width in compact density, narrower\n   gutters on small windows. */\n[data-marks-bar] {\n  display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1);\n  box-sizing: border-box;\n  width: min(calc(100% - 2 * var(--space-4)), var(--buzz-message-width, 52rem));\n  margin: 0 auto var(--space-1);\n}\n:where(html[data-message-density=\"compact\"]) [data-marks-bar] { width: calc(100% - 2 * var(--space-4)); }\n@media (max-width: 40.625rem) {\n  [data-marks-bar] { width: min(calc(100% - 2 * var(--space-3)), var(--buzz-message-width, 52rem)); }\n}\ndialog[data-jhedlund-threads]::backdrop { background: rgba(0,0,0,.4); }\n[data-threads-dots] { display: inline-flex; gap: 2px; align-items: center; }\n[data-threads-dots] > span { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: jhedlund-threads-dot 1.2s infinite ease-in-out; }\n[data-threads-dots] > span:nth-child(2) { animation-delay: .15s; }\n[data-threads-dots] > span:nth-child(3) { animation-delay: .3s; }\n@keyframes jhedlund-threads-dot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }\n@media (prefers-reduced-motion: reduce) { [data-threads-dots] > span { animation: none; opacity: .6; } }\n/* The timeline title chip sits on its message's side, like the host's\n   replies row (right under your own messages), with its pin and done toggles\n   on the outer side so revealing them never moves the title. */\n[data-jhedlund-threads][data-thread-chip] { display: flex; max-width: 100%; align-self: flex-start; }\n[data-viewer-message] [data-jhedlund-threads][data-thread-chip] { align-self: flex-end; margin-inline-end: var(--space-3); }\n[data-jhedlund-threads][data-thread-chip] > [data-row] { display: flex; align-items: center; min-width: 0; max-width: 100%; }\n[data-jhedlund-threads][data-thread-chip] [data-row]:hover { background: none; }\n[data-jhedlund-threads] [data-chip-marks] { display: inline-flex; flex: none; }\n/* Done nearest the title on both sides: reversed on your own messages. */\n[data-viewer-message] [data-jhedlund-threads] [data-chip-marks] { order: -1; flex-direction: row-reverse; }\n[data-jhedlund-threads] [data-chip-error] { padding-inline: var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }\n[data-viewer-message] [data-jhedlund-threads] [data-chip-error] { order: -2; }\n/* Trial: a done thread's title dimmed in the channel (text only; the check\n   stays full strength). .45 is the floor: about 3:1 on a dark theme. */\n[data-jhedlund-threads][data-thread-chip][data-done] [data-chip-title] { opacity: .45; }\n/* A done thread's opening message dims too, back to full while the message\n   itself (not the chip) is hovered or holds focus, so marking it done from\n   the chip shows at once. Its siblings are reached through the chip's parent\n   (the host's message body), so no host class or attribute is named. */\n:has(> [data-jhedlund-threads][data-thread-chip][data-done]) > :not([data-thread-chip]) { opacity: .6; transition: opacity .12s; }\n:has(> [data-jhedlund-threads][data-thread-chip][data-done]):has(> :not([data-thread-chip]):is(:hover, :focus-within)) > :not([data-thread-chip]) { opacity: 1; }\n";
+var at = "\n[data-jhedlund-threads] [data-reveal] { opacity: 0; }\n[data-jhedlund-threads] [data-row]:hover [data-reveal],\n[data-jhedlund-threads] [data-row]:has(:focus-visible) [data-reveal] { opacity: 1; }\n@media (hover: none) { [data-jhedlund-threads] [data-reveal] { opacity: 1; } }\n[data-jhedlund-threads] [data-row]:hover { background: var(--surface-hover, rgba(127,127,127,.08)); }\n/* A pinned row's gutter pin: dim at rest, full on hover or focus. */\n[data-jhedlund-threads] [data-pin-on] { opacity: .55; }\n[data-jhedlund-threads] [data-row]:hover [data-pin-on],\n[data-jhedlund-threads] [data-pin-on]:has(:focus-visible) { opacity: 1; }\n/* Compact (pinned) rows: one line with \"channel · age\" on the right, back to\n   two lines with it under the title when the list is too narrow for both. */\n[data-jhedlund-threads] [data-threads-list] { container-type: inline-size; }\n[data-jhedlund-threads] [data-compact] { padding-block: 0; }\n[data-jhedlund-threads] [data-meta-below] { display: none; }\n@container (max-width: 43rem) {\n  [data-jhedlund-threads] [data-compact] { padding-block: var(--space-1); }\n  [data-jhedlund-threads] [data-meta-inline] { display: none; }\n  [data-jhedlund-threads] [data-meta-below] { display: block; }\n}\n/* The in-thread marks bar lines up with the composer below it: the host's\n   composer width and centering, full width in compact density, narrower\n   gutters on small windows. */\n[data-marks-bar] {\n  display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1);\n  box-sizing: border-box;\n  width: min(calc(100% - 2 * var(--space-4)), var(--buzz-message-width, 52rem));\n  margin: 0 auto var(--space-1);\n}\n:where(html[data-message-density=\"compact\"]) [data-marks-bar] { width: calc(100% - 2 * var(--space-4)); }\n@media (max-width: 40.625rem) {\n  [data-marks-bar] { width: min(calc(100% - 2 * var(--space-3)), var(--buzz-message-width, 52rem)); }\n}\ndialog[data-jhedlund-threads]::backdrop { background: rgba(0,0,0,.4); }\n[data-threads-dots] { display: inline-flex; gap: 2px; align-items: center; }\n[data-threads-dots] > span { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: jhedlund-threads-dot 1.2s infinite ease-in-out; }\n[data-threads-dots] > span:nth-child(2) { animation-delay: .15s; }\n[data-threads-dots] > span:nth-child(3) { animation-delay: .3s; }\n@keyframes jhedlund-threads-dot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }\n@media (prefers-reduced-motion: reduce) { [data-threads-dots] > span { animation: none; opacity: .6; } }\n/* The timeline title chip sits on its message's side, like the host's\n   replies row (right under your own messages), with its pin and done toggles\n   on the outer side so revealing them never moves the title. */\n[data-jhedlund-threads][data-thread-chip] { display: flex; max-width: 100%; align-self: flex-start; }\n[data-viewer-message] [data-jhedlund-threads][data-thread-chip] { align-self: flex-end; margin-inline-end: var(--space-3); }\n[data-jhedlund-threads][data-thread-chip] > [data-row] { display: flex; align-items: center; min-width: 0; max-width: 100%; }\n[data-jhedlund-threads][data-thread-chip] [data-row]:hover { background: none; }\n[data-jhedlund-threads] [data-chip-marks] { display: inline-flex; flex: none; }\n/* Done nearest the title on both sides: reversed on your own messages. */\n[data-viewer-message] [data-jhedlund-threads] [data-chip-marks] { order: -1; flex-direction: row-reverse; }\n[data-jhedlund-threads] [data-chip-error] { padding-inline: var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }\n[data-viewer-message] [data-jhedlund-threads] [data-chip-error] { order: -2; }\n/* Trial: a done thread's title dimmed in the channel (text only; the check\n   stays full strength). .45 is the floor: about 3:1 on a dark theme. */\n[data-jhedlund-threads][data-thread-chip][data-done] [data-chip-title] { opacity: .45; }\n/* A done thread's opening message dims too, back to full while the message\n   itself (not the chip) is hovered or holds focus, so marking it done from\n   the chip shows at once. Its siblings are reached through the chip's parent\n   (the host's message body), so no host class or attribute is named. */\n:has(> [data-jhedlund-threads][data-thread-chip][data-done]) > :not([data-thread-chip]) { opacity: .6; transition: opacity .12s; }\n:has(> [data-jhedlund-threads][data-thread-chip][data-done]):has(> :not([data-thread-chip]):is(:hover, :focus-within)) > :not([data-thread-chip]) { opacity: 1; }\n";
 // src/threadMarks.tsx
-function st({ session: e, channelId: t, threadRootId: n }) {
+function ot({ session: e, channelId: t, threadRootId: n }) {
 	let r = e.viewer;
-	return !n || !r || !e.configArtifactWriter ? null : /* @__PURE__ */ M.createElement(lt, {
+	return !n || !r || !e.configArtifactWriter ? null : /* @__PURE__ */ M.createElement(ct, {
 		session: e,
 		viewer: r,
 		channel: t,
 		root: n.toLowerCase()
 	});
 }
-function ct(e, t, n, r, i) {
+function st(e, t, n, r, i) {
 	let { marks: a, mark: o, readOnly: s, error: c } = Ue(e, t), { frontier: l, unread: u } = We(e, n, r), d = Ve(e, n, r);
 	if (!i || !a || s) return {
 		ready: !1,
@@ -997,8 +997,8 @@ function ct(e, t, n, r, i) {
 		toggleDone: () => o(Y("done", g, !h, l))
 	};
 }
-function lt({ session: e, viewer: t, channel: n, root: r }) {
-	let i = ze(e, n, r), a = ct(e, t, n, r, i);
+function ct({ session: e, viewer: t, channel: n, root: r }) {
+	let i = ze(e, n, r), a = st(e, t, n, r, i);
 	if (!i || !a.ready) return null;
 	let { pinned: o, done: s, activityReady: c, error: l } = a;
 	return /* @__PURE__ */ M.createElement("div", {
@@ -1010,22 +1010,22 @@ function lt({ session: e, viewer: t, channel: n, root: r }) {
 		role: "alert",
 		className: "text-caption text-subtle",
 		style: { marginInlineEnd: "auto" }
-	}, l), /* @__PURE__ */ M.createElement(Z, {
+	}, l), /* @__PURE__ */ M.createElement(lt, {
 		on: s,
 		label: s ? "Done" : "Mark done",
 		hint: c ? s ? "Done — click to reopen" : "Mark this thread done" : "Loading the thread's replies…",
 		disabled: !c,
-		icon: s ? /* @__PURE__ */ M.createElement(et, null) : /* @__PURE__ */ M.createElement($e, null),
+		icon: s ? /* @__PURE__ */ M.createElement($e, null) : /* @__PURE__ */ M.createElement(Qe, null),
 		onClick: a.toggleDone
-	}), /* @__PURE__ */ M.createElement(Z, {
+	}), /* @__PURE__ */ M.createElement(lt, {
 		on: o,
 		label: o ? "Pinned" : "Pin",
 		hint: o ? "Pinned — click to unpin" : "Pin this thread",
-		icon: o ? /* @__PURE__ */ M.createElement(Qe, null) : /* @__PURE__ */ M.createElement(Ze, null),
+		icon: o ? /* @__PURE__ */ M.createElement(Ze, null) : /* @__PURE__ */ M.createElement(Xe, null),
 		onClick: a.togglePin
 	}));
 }
-function Z({ on: e, label: t, hint: n, icon: r, disabled: i, iconOnly: a, onClick: o }) {
+function lt({ on: e, label: t, hint: n, icon: r, disabled: i, iconOnly: a, onClick: o }) {
 	return /* @__PURE__ */ M.createElement("button", {
 		type: "button",
 		className: "text-caption",
@@ -1068,7 +1068,7 @@ function dt({ session: e, channelId: t, message: n, openThread: r }) {
 	});
 }
 function ft({ session: e, viewer: t, channel: n, root: r, title: i, openThread: a }) {
-	let o = ct(e, t, n, r, i), [s, c] = M.useState({});
+	let o = st(e, t, n, r, i), [s, c] = M.useState({});
 	if (!o.ready) return /* @__PURE__ */ M.createElement(pt, {
 		title: i.title,
 		openThread: a
@@ -1091,20 +1091,20 @@ function ft({ session: e, viewer: t, channel: n, root: r, title: i, openThread: 
 		"data-chip-marks": "",
 		role: "group",
 		"aria-label": `Thread marks for ${i.title}`
-	}, /* @__PURE__ */ M.createElement("span", { "data-reveal": u ? void 0 : "" }, /* @__PURE__ */ M.createElement(Z, {
+	}, /* @__PURE__ */ M.createElement("span", { "data-reveal": u ? void 0 : "" }, /* @__PURE__ */ M.createElement(lt, {
 		iconOnly: !0,
 		on: u,
 		label: u ? "Done" : "Mark done",
 		hint: d ? u ? "Done — click to reopen" : "Mark this thread done" : "Loading the thread's replies…",
 		disabled: !d,
-		icon: u ? /* @__PURE__ */ M.createElement(et, null) : /* @__PURE__ */ M.createElement($e, null),
+		icon: u ? /* @__PURE__ */ M.createElement($e, null) : /* @__PURE__ */ M.createElement(Qe, null),
 		onClick: () => f("done", o.toggleDone)
-	})), /* @__PURE__ */ M.createElement("span", { "data-reveal": l ? void 0 : "" }, /* @__PURE__ */ M.createElement(Z, {
+	})), /* @__PURE__ */ M.createElement("span", { "data-reveal": l ? void 0 : "" }, /* @__PURE__ */ M.createElement(lt, {
 		iconOnly: !0,
 		on: l,
 		label: l ? "Pinned" : "Pin",
 		hint: l ? "Pinned — click to unpin" : "Pin this thread",
-		icon: l ? /* @__PURE__ */ M.createElement(Qe, null) : /* @__PURE__ */ M.createElement(Ze, null),
+		icon: l ? /* @__PURE__ */ M.createElement(Ze, null) : /* @__PURE__ */ M.createElement(Xe, null),
 		onClick: () => f("pins", o.togglePin)
 	}))), p && /* @__PURE__ */ M.createElement("span", {
 		role: "alert",
@@ -1137,7 +1137,7 @@ function pt({ title: e, openThread: t, pinned: n = !1, done: r = !1, children: i
 			color: "var(--text-subtle)",
 			cursor: "pointer"
 		}
-	}, /* @__PURE__ */ M.createElement(Je, { size: 16 }), /* @__PURE__ */ M.createElement("span", {
+	}, /* @__PURE__ */ M.createElement(qe, { size: 16 }), /* @__PURE__ */ M.createElement("span", {
 		"data-chip-title": "",
 		className: "text-body-sm",
 		style: {
@@ -1153,7 +1153,7 @@ async function mt(e, t, n, r) {
 	if (!i || !a) throw Error("This community can't name threads.");
 	let o = n.toLowerCase(), s = B(e), c = s.get(t, o), l = f(r);
 	if (l === c?.title) return;
-	let u = await te(i, a, {
+	let u = await ee(i, a, {
 		channel: t,
 		root: o,
 		revision: c?.revision
@@ -1175,7 +1175,7 @@ function ht({ message: e, session: t, close: n }) {
 		if (m && h) {
 			u(!0), p(void 0);
 			try {
-				let t = e === void 0 ? void 0 : f(e), s = await te(m, h, {
+				let t = e === void 0 ? void 0 : f(e), s = await ee(m, h, {
 					channel: r,
 					root: i,
 					revision: o?.revision
@@ -1188,7 +1188,7 @@ function ht({ message: e, session: t, close: n }) {
 					updatedAt: Math.floor(Date.now() / 1e3)
 				} : void 0), n();
 			} catch (e) {
-				p(e instanceof S ? "Someone else just changed this thread's name. Close and try again." : e instanceof Error ? e.message : String(e));
+				p(e instanceof C ? "Someone else just changed this thread's name. Close and try again." : e instanceof Error ? e.message : String(e));
 			} finally {
 				u(!1);
 			}
@@ -1284,12 +1284,45 @@ function gt({ title: e, close: t, busy: n, children: r }) {
 	} }, e), r);
 }
 // src/icon.ts
-var _t = "data:image/png;base64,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", vt = "This thread has no title yet. Name it now: call `threads_title` with `if_unset: true` and a 3–7 word title saying what the thread is about. Don't post a message about it.", yt = 500;
-function bt(e) {
+var _t = "data:image/png;base64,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", vt = Object.freeze({
+	version: 1,
+	kind: "plugin",
+	pluginId: "jhedlund.threads",
+	pageId: "threads"
+});
+function yt({ relay: e }) {
+	return function({ Row: t }) {
+		let [n, r] = M.useState(void 0), i = Le(e);
+		return /* @__PURE__ */ M.createElement(M.Fragment, null, i.status === "ready" && /* @__PURE__ */ M.createElement(bt, {
+			session: i.session,
+			onMark: r
+		}), /* @__PURE__ */ M.createElement(t, {
+			label: "Threads",
+			icon: /* @__PURE__ */ M.createElement(qe, null),
+			trailing: n,
+			destination: vt
+		}));
+	};
+}
+function bt({ session: e, onMark: t }) {
+	let { titles: n } = Re(e), { unread: r, working: i } = X(e, M.useMemo(() => [...new Set([...n?.values() ?? []].map((e) => e.channel))], [n])), a = M.useMemo(() => {
+		if (!n) return;
+		let e = [...i.keys()].filter((e) => n.has(e)).length;
+		return e ? `${e} working` : [...r.keys()].filter((e) => n.has(e)).length ? "Unread" : void 0;
+	}, [
+		n,
+		i,
+		r
+	]);
+	return M.useEffect(() => t(a), [a, t]), M.useEffect(() => () => t(void 0), [t]), null;
+}
+// src/titleWake.ts
+var xt = "This thread has no title yet. Name it now: call `threads_title` with `if_unset: true` and a 3–7 word title saying what the thread is about. Don't post a message about it.", St = 500;
+function Ct(e) {
 	let t = e.threadRootId?.toLowerCase();
 	return e.state === "done" && e.thread && !e.syntheticMessage && t && e.messageId?.toLowerCase() === t ? t : void 0;
 }
-function xt(e) {
+function wt(e) {
 	let t = /* @__PURE__ */ new Set();
 	async function n(t, n) {
 		let r = await e.readRoot(t.channelId, n);
@@ -1304,13 +1337,13 @@ function xt(e) {
 	return { observe(e) {
 		let r = [];
 		for (let i of e) {
-			let e = bt(i);
+			let e = Ct(i);
 			if (!e) continue;
 			let a = `${i.agent.toLowerCase()}:${e}`;
 			if (!t.has(a)) {
 				t.add(a);
 				for (let e of t) {
-					if (t.size <= yt) break;
+					if (t.size <= St) break;
 					t.delete(e);
 				}
 				r.push(n(i, e).catch((e) => (console.warn("Threads: couldn't check a new thread's title", e), "failed")));
@@ -1319,7 +1352,7 @@ function xt(e) {
 		return Promise.all(r);
 	} };
 }
-function St(t, n = 5e3) {
+function Tt(t, n = 5e3) {
 	return async (r, i) => {
 		let a = t.snapshot(), o = a.session.snapshotRead;
 		if (a.status !== "ready" || !o || !a.session.channels.list().channels.some((e) => e.id === r)) return;
@@ -1335,7 +1368,7 @@ function St(t, n = 5e3) {
 		if (u.length === 1 && d && c(d, "d") === l) return c(d, "op") === "delete" || !c(d, "title") ? "untitled" : "titled";
 	};
 }
-function Ct(e, t = 5e3) {
+function Et(e, t = 5e3) {
 	return async (n, r) => {
 		let i = e.snapshot();
 		if (i.status !== "ready") return;
@@ -1346,7 +1379,7 @@ function Ct(e, t = 5e3) {
 		return a && c(a, "h") === n ? a : void 0;
 	};
 }
-async function wt(e, t, n, r) {
+async function Dt(e, t, n, r) {
 	if (!e.wake) return;
 	if (e.supportsGuardedWake !== !0) return e.wake(n, r);
 	let i = t.subscribe(() => {});
@@ -1357,7 +1390,7 @@ async function wt(e, t, n, r) {
 	}
 }
 // src/ChannelFilter.tsx
-function Tt({ value: e, choices: t, onChange: n }) {
+function Ot({ value: e, choices: t, onChange: n }) {
 	let [r, i] = M.useState(!1), [a, o] = M.useState(0), s = M.useRef(null), c = M.useRef(null), l = M.useId(), u = t.find((t) => t.value === e) ?? t[0];
 	M.useEffect(() => {
 		if (!r) return;
@@ -1412,7 +1445,7 @@ function Tt({ value: e, choices: t, onChange: n }) {
 		overflow: "hidden",
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap"
-	} }, u?.label), /* @__PURE__ */ M.createElement(it, { size: 14 })), r && /* @__PURE__ */ M.createElement("div", {
+	} }, u?.label), /* @__PURE__ */ M.createElement(rt, { size: 14 })), r && /* @__PURE__ */ M.createElement("div", {
 		ref: c,
 		id: l,
 		role: "listbox",
@@ -1463,19 +1496,19 @@ function Tt({ value: e, choices: t, onChange: n }) {
 	} }, t.label)))));
 }
 // src/cache.ts
-var Et = "jhedlund.threads.cache.v1:", Dt = 500, Ot = () => {
+var kt = "jhedlund.threads.cache.v1:", At = 500, jt = () => {
 	try {
 		return globalThis.localStorage;
 	} catch {
 		return;
 	}
-}, kt = (e) => {
+}, Mt = (e) => {
 	let t = e;
 	return !!t && typeof t.title == "string" && typeof t.channel == "string" && typeof t.root == "string" && typeof t.revision == "string" && typeof t.updatedAt == "number";
 };
-function At(e, t = Ot()) {
+function Nt(e, t = jt()) {
 	try {
-		let n = t?.getItem(Et + e);
+		let n = t?.getItem(kt + e);
 		if (!n) return;
 		let r = JSON.parse(n);
 		if (!r || !Array.isArray(r.titles)) return;
@@ -1486,7 +1519,7 @@ function At(e, t = Ot()) {
 		});
 		let a = r.marks;
 		return {
-			titles: r.titles.filter(kt),
+			titles: r.titles.filter(Mt),
 			activity: i,
 			...a && typeof a == "object" && a.marks && typeof a.marks.pins == "object" && typeof a.marks.done == "object" && { marks: {
 				...typeof a.channel == "string" && { channel: a.channel },
@@ -1497,24 +1530,24 @@ function At(e, t = Ot()) {
 		return;
 	}
 }
-var jt = "jhedlund.threads.ui.v1:", Mt = { pinsExpanded: !1 };
-function Nt(e, t = Ot()) {
+var Pt = "jhedlund.threads.ui.v1:", Ft = { pinsExpanded: !1 };
+function It(e, t = jt()) {
 	try {
-		let n = t?.getItem(jt + e), r = n ? JSON.parse(n) : void 0;
-		return r && typeof r == "object" && typeof r.pinsExpanded == "boolean" ? { pinsExpanded: r.pinsExpanded } : Mt;
+		let n = t?.getItem(Pt + e), r = n ? JSON.parse(n) : void 0;
+		return r && typeof r == "object" && typeof r.pinsExpanded == "boolean" ? { pinsExpanded: r.pinsExpanded } : Ft;
 	} catch {
-		return Mt;
+		return Ft;
 	}
 }
-function Pt(e, t, n = Ot()) {
+function Lt(e, t, n = jt()) {
 	try {
-		n?.setItem(jt + e, JSON.stringify({ pinsExpanded: t.pinsExpanded }));
+		n?.setItem(Pt + e, JSON.stringify({ pinsExpanded: t.pinsExpanded }));
 	} catch {}
 }
-function Ft(e, t, n = Ot()) {
+function Rt(e, t, n = jt()) {
 	try {
-		let r = [...t.titles].sort((e, t) => t.updatedAt - e.updatedAt).slice(0, Dt), i = new Set(r.map((e) => `${e.channel} ${e.root}`)), a = Object.fromEntries(Object.entries(t.activity).filter(([e]) => i.has(e)));
-		n?.setItem(Et + e, JSON.stringify({
+		let r = [...t.titles].sort((e, t) => t.updatedAt - e.updatedAt).slice(0, At), i = new Set(r.map((e) => `${e.channel} ${e.root}`)), a = Object.fromEntries(Object.entries(t.activity).filter(([e]) => i.has(e)));
+		n?.setItem(kt + e, JSON.stringify({
 			...t,
 			titles: r,
 			activity: a
@@ -1522,7 +1555,7 @@ function Ft(e, t, n = Ot()) {
 	} catch {}
 }
 // src/ThreadsPage.tsx
-var It = "", Lt = 4e3, Rt = (e) => e instanceof Error ? e.message : String(e), Q = "var(--space-2) var(--space-panel-inset, 1rem)", $ = {
+var zt = "", Bt = 4e3, Vt = (e) => e instanceof Error ? e.message : String(e), Q = "var(--space-2) var(--space-panel-inset, 1rem)", $ = {
 	display: "inline-flex",
 	alignItems: "center",
 	justifyContent: "center",
@@ -1534,13 +1567,13 @@ var It = "", Lt = 4e3, Rt = (e) => e instanceof Error ? e.message : String(e), Q
 	background: "transparent",
 	color: "var(--text-subtle)",
 	cursor: "pointer"
-}, zt = "1.75rem", Bt = `calc(${zt} + var(--space-2))`, Vt = {
+}, Ht = "1.75rem", Ut = `calc(${Ht} + var(--space-2))`, Wt = {
 	overflow: "hidden",
 	textOverflow: "ellipsis",
 	whiteSpace: "nowrap",
 	minWidth: 0
 };
-function Ht({ relay: e, navigation: t, renameHint: n }) {
+function Gt({ relay: e, navigation: t, renameHint: n }) {
 	let r = Le(e), { viewer: i, scope: a } = r, o = r.status === "ready" && !!i && !!a?.endsWith(`:${i}`);
 	return /* @__PURE__ */ M.createElement("div", {
 		"data-jhedlund-threads": "",
@@ -1550,7 +1583,7 @@ function Ht({ relay: e, navigation: t, renameHint: n }) {
 			height: "100%",
 			minHeight: 0
 		}
-	}, o && i && a ? /* @__PURE__ */ M.createElement(Gt, {
+	}, o && i && a ? /* @__PURE__ */ M.createElement(Jt, {
 		key: `${a}:${r.generation}`,
 		session: r.session,
 		viewer: i,
@@ -1558,7 +1591,7 @@ function Ht({ relay: e, navigation: t, renameHint: n }) {
 		communityOrigin: a.slice(0, -(i.length + 1)),
 		navigation: t,
 		renameHint: n
-	}) : /* @__PURE__ */ M.createElement(M.Fragment, null, /* @__PURE__ */ M.createElement(Ut, null), /* @__PURE__ */ M.createElement("p", {
+	}) : /* @__PURE__ */ M.createElement(M.Fragment, null, /* @__PURE__ */ M.createElement(Kt, null), /* @__PURE__ */ M.createElement("p", {
 		className: "text-body text-subtle",
 		style: {
 			margin: 0,
@@ -1566,7 +1599,7 @@ function Ht({ relay: e, navigation: t, renameHint: n }) {
 		}
 	}, r.status === "connecting" ? "Connecting…" : "Choose a community to see its threads.")));
 }
-function Ut({ onRefresh: e }) {
+function Kt({ onRefresh: e }) {
 	return /* @__PURE__ */ M.createElement("header", { style: {
 		display: "flex",
 		alignItems: "center",
@@ -1583,9 +1616,9 @@ function Ut({ onRefresh: e }) {
 		"aria-label": "Refresh threads",
 		title: "Refresh",
 		onClick: e
-	}, /* @__PURE__ */ M.createElement(nt, null)));
+	}, /* @__PURE__ */ M.createElement(tt, null)));
 }
-function Wt({ title: e, onDone: t }) {
+function qt({ title: e, onDone: t }) {
 	let n = M.useRef(!1), r = (e) => {
 		n.current || (n.current = !0, t(e));
 	};
@@ -1603,13 +1636,13 @@ function Wt({ title: e, onDone: t }) {
 		onBlur: (e) => r(e.currentTarget.value)
 	});
 }
-function Gt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i, renameHint: a }) {
-	let o = Ge(e), s = B(e), c = Re(e), l = M.useMemo(() => At(n), [n]), u = M.useMemo(() => c.titles ? [...c.titles.values()] : l?.titles, [c.titles, l]), d = Be(e), p = He(e), m = Ue(e, t, l?.marks), { marks: g } = m, [_, v] = M.useState(), [y, ee] = M.useState(It), [b, x] = M.useState(), [S, C] = M.useState(), [w, T] = M.useState(!1), [E, ne] = M.useState(() => Nt(n).pinsExpanded), re = () => {
-		let e = !E;
-		ne(e), Pt(n, { pinsExpanded: e });
-	}, D = e.snapshotRead, O = e.configArtifactWriter, k = _ ?? m.error ?? c.error, ie = () => {
+function Jt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i, renameHint: a }) {
+	let o = Ge(e), s = B(e), c = Re(e), l = M.useMemo(() => Nt(n), [n]), u = M.useMemo(() => c.titles ? [...c.titles.values()] : l?.titles, [c.titles, l]), d = Be(e), p = He(e), m = Ue(e, t, l?.marks), { marks: g } = m, [_, v] = M.useState(), [y, b] = M.useState(zt), [x, S] = M.useState(), [C, w] = M.useState(), [T, E] = M.useState(!1), [D, te] = M.useState(() => It(n).pinsExpanded), ne = () => {
+		let e = !D;
+		te(e), Lt(n, { pinsExpanded: e });
+	}, re = e.snapshotRead, O = e.configArtifactWriter, k = _ ?? m.error ?? c.error, ie = () => {
 		v(void 0), V(e).refresh(), m.reload();
-	}, A = qe(e, M.useMemo(() => [...new Set(u?.map((e) => e.channel))], [u])), j = M.useCallback((e, t) => {
+	}, A = X(e, M.useMemo(() => [...new Set(u?.map((e) => e.channel))], [u])), j = M.useCallback((e, t) => {
 		let n = h(e, t), r = A.latest.get(n);
 		return ce([
 			d.get(n),
@@ -1633,7 +1666,7 @@ function Gt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 		if (!e) return;
 		let t = setTimeout(() => {
 			let t = [...e.values()];
-			Ft(n, {
+			Rt(n, {
 				titles: t,
 				activity: Object.fromEntries(t.flatMap((e) => {
 					let t = j(e.channel, e.root);
@@ -1653,12 +1686,12 @@ function Gt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 		P
 	]);
 	let ae = async (e, t) => {
-		if (x(void 0), D && O) {
-			C(e.root), v(void 0);
+		if (S(void 0), re && O) {
+			w(e.root), v(void 0);
 			try {
 				let n = t === void 0 ? void 0 : f(t);
 				if (n === e.title) return;
-				let r = await te(D, O, e, n, AbortSignal.timeout(2e4));
+				let r = await ee(re, O, e, n, AbortSignal.timeout(2e4));
 				s.apply(e.channel, e.root, n && r ? {
 					title: n,
 					channel: e.channel,
@@ -1667,12 +1700,12 @@ function Gt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 					updatedAt: Math.floor(Date.now() / 1e3)
 				} : void 0);
 			} catch (e) {
-				v(Rt(e));
+				v(Vt(e));
 			} finally {
-				C(void 0);
+				w(void 0);
 			}
 		}
-	}, oe = (N ?? []).filter((e) => y === It || e.channel === y).sort((e, t) => t.activeAt - e.activeAt), F = [...new Set((N ?? []).map((e) => e.channel))].map((e) => ({
+	}, oe = (N ?? []).filter((e) => y === zt || e.channel === y).sort((e, t) => t.activeAt - e.activeAt), F = [...new Set((N ?? []).map((e) => e.channel))].map((e) => ({
 		value: e,
 		label: o.get(e) ?? "Conversation"
 	})).sort((e, t) => e.label.localeCompare(t.label)), I = (e) => A.unread.get(h(e.channel, e.root)) ?? 0, L = (e) => {
@@ -1700,7 +1733,7 @@ function Gt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 			}
 			await n();
 		} catch (e) {
-			v(Rt(e));
+			v(Vt(e));
 		}
 	}, ue = (e) => void i.open({
 		version: 1,
@@ -1717,17 +1750,17 @@ function Gt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 		return /* @__PURE__ */ M.createElement("li", {
 			key: `${t.channel} ${t.root}`,
 			style: { listStyle: "none" }
-		}, b === t.root ? /* @__PURE__ */ M.createElement("div", { style: {
+		}, x === t.root ? /* @__PURE__ */ M.createElement("div", { style: {
 			padding: "var(--space-1) var(--space-2)",
-			paddingInlineStart: H ? Bt : "var(--space-2)"
-		} }, /* @__PURE__ */ M.createElement(Wt, {
+			paddingInlineStart: H ? Ut : "var(--space-2)"
+		} }, /* @__PURE__ */ M.createElement(qt, {
 			title: t.title,
-			onDone: (e) => e === void 0 ? x(void 0) : void ae(t, e)
+			onDone: (e) => e === void 0 ? S(void 0) : void ae(t, e)
 		})) : /* @__PURE__ */ M.createElement("div", {
 			"data-row": "",
 			"data-compact": n ? "" : void 0,
 			onContextMenu: (e) => {
-				O && !S && (e.preventDefault(), x(t.root));
+				O && !C && (e.preventDefault(), S(t.root));
 			},
 			style: {
 				position: "relative",
@@ -1742,7 +1775,7 @@ function Gt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 		}, /* @__PURE__ */ M.createElement("button", {
 			type: "button",
 			"aria-label": `Open ${t.title}`,
-			"aria-busy": S === t.root || void 0,
+			"aria-busy": C === t.root || void 0,
 			onClick: () => ue(t),
 			style: {
 				position: "absolute",
@@ -1768,7 +1801,7 @@ function Gt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 			"aria-pressed": r,
 			title: r ? "Unpin" : "Pin",
 			onClick: () => m.mark(Y("pins", t, !r))
-		}, r ? /* @__PURE__ */ M.createElement(Qe, null) : /* @__PURE__ */ M.createElement(Ze, null))), /* @__PURE__ */ M.createElement("span", { style: {
+		}, r ? /* @__PURE__ */ M.createElement(Ze, null) : /* @__PURE__ */ M.createElement(Xe, null))), /* @__PURE__ */ M.createElement("span", { style: {
 			position: "relative",
 			display: "flex",
 			flexDirection: "column",
@@ -1783,7 +1816,7 @@ function Gt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 		} }, /* @__PURE__ */ M.createElement("span", {
 			className: "text-body",
 			style: {
-				...Vt,
+				...Wt,
 				color: i ? "var(--text-navigation-unread)" : "var(--text-navigation)",
 				fontWeight: i ? "var(--type-weight-semibold, 600)" : void 0
 			}
@@ -1802,7 +1835,7 @@ function Gt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 		}, i)), /* @__PURE__ */ M.createElement("span", {
 			className: "text-caption text-subtle",
 			"data-meta-below": n ? "" : void 0,
-			style: Vt
+			style: Wt
 		}, u)), /* @__PURE__ */ M.createElement("span", { style: {
 			position: "relative",
 			display: "flex",
@@ -1815,15 +1848,15 @@ function Gt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 			style: $,
 			"aria-label": `Rename ${t.title}`,
 			title: "Rename (or right-click the row)",
-			disabled: !!S,
-			onClick: () => x(t.root)
-		}, /* @__PURE__ */ M.createElement(Xe, null))), i > 0 && /* @__PURE__ */ M.createElement("span", { "data-reveal": "" }, /* @__PURE__ */ M.createElement("button", {
+			disabled: !!C,
+			onClick: () => S(t.root)
+		}, /* @__PURE__ */ M.createElement(Ye, null))), i > 0 && /* @__PURE__ */ M.createElement("span", { "data-reveal": "" }, /* @__PURE__ */ M.createElement("button", {
 			type: "button",
 			style: $,
 			"aria-label": `Mark ${t.title} read`,
 			title: "Mark read",
 			onClick: () => void le(t)
-		}, /* @__PURE__ */ M.createElement(tt, null))), H && /* @__PURE__ */ M.createElement("span", { "data-reveal": a ? void 0 : "" }, /* @__PURE__ */ M.createElement("button", {
+		}, /* @__PURE__ */ M.createElement(et, null))), H && /* @__PURE__ */ M.createElement("span", { "data-reveal": a ? void 0 : "" }, /* @__PURE__ */ M.createElement("button", {
 			type: "button",
 			style: s ? $ : {
 				...$,
@@ -1835,11 +1868,11 @@ function Gt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 			title: s ? a ? "Reopen" : "Mark done" : "Loading the thread's replies…",
 			disabled: !s,
 			onClick: () => m.mark(Y("done", t, !a, j(t.channel, t.root)))
-		}, a ? /* @__PURE__ */ M.createElement(et, null) : /* @__PURE__ */ M.createElement($e, null)))), n && /* @__PURE__ */ M.createElement("span", {
+		}, a ? /* @__PURE__ */ M.createElement($e, null) : /* @__PURE__ */ M.createElement(Qe, null)))), n && /* @__PURE__ */ M.createElement("span", {
 			className: "text-caption text-subtle",
 			"data-meta-inline": "",
 			style: {
-				...Vt,
+				...Wt,
 				position: "relative",
 				pointerEvents: "none",
 				maxWidth: "45%"
@@ -1858,36 +1891,36 @@ function Gt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 				color: "var(--text-subtle)",
 				fontVariantNumeric: "tabular-nums"
 			}
-		}, /* @__PURE__ */ M.createElement(at, null), c.startedAt !== void 0 && Fe(c.startedAt, z))));
+		}, /* @__PURE__ */ M.createElement(it, null), c.startedAt !== void 0 && Fe(c.startedAt, z))));
 	}, [W, de] = M.useState(!l);
 	M.useEffect(() => {
 		if (!W) return;
-		let e = setTimeout(() => de(!1), Lt);
+		let e = setTimeout(() => de(!1), Bt);
 		return () => clearTimeout(e);
 	}, [W]);
 	let G = (!N || !m.settled || W && !p) && !k, K = ge(oe, g ?? {
 		pins: {},
 		done: {}
-	}, I, L), q = _e(K.pinned, (e) => e.root === b || I(e) > 0 || A.working.has(h(e.channel, e.root))), fe = E ? K.pinned : q.shown, pe = q.hidden > 0 || E && K.pinned.length > 11, me = H ? Bt : "var(--space-2)", J = (e, t, n = !1) => /* @__PURE__ */ M.createElement("ul", {
+	}, I, L), q = _e(K.pinned, (e) => e.root === x || I(e) > 0 || A.working.has(h(e.channel, e.root))), fe = D ? K.pinned : q.shown, pe = q.hidden > 0 || D && K.pinned.length > 11, me = H ? Ut : "var(--space-2)", J = (e, t, n = !1) => /* @__PURE__ */ M.createElement("ul", {
 		"aria-label": e,
 		style: {
 			margin: 0,
 			padding: 0
 		}
 	}, t.map((e) => U(e, n)));
-	return /* @__PURE__ */ M.createElement(M.Fragment, null, /* @__PURE__ */ M.createElement(Ut, { onRefresh: ie }), D ? /* @__PURE__ */ M.createElement(M.Fragment, null, /* @__PURE__ */ M.createElement("div", { style: {
+	return /* @__PURE__ */ M.createElement(M.Fragment, null, /* @__PURE__ */ M.createElement(Kt, { onRefresh: ie }), re ? /* @__PURE__ */ M.createElement(M.Fragment, null, /* @__PURE__ */ M.createElement("div", { style: {
 		display: "flex",
 		alignItems: "center",
 		gap: "var(--space-1)",
 		padding: Q,
 		flex: "none"
-	} }, /* @__PURE__ */ M.createElement(Tt, {
+	} }, /* @__PURE__ */ M.createElement(Ot, {
 		value: y,
 		choices: [{
-			value: It,
+			value: zt,
 			label: "All channels"
 		}, ...F],
-		onChange: ee
+		onChange: b
 	})), k && /* @__PURE__ */ M.createElement("p", {
 		role: "alert",
 		className: "text-body-sm",
@@ -1923,31 +1956,31 @@ function Gt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 	}, N.length ? "No named threads here" : "No named threads"), /* @__PURE__ */ M.createElement("p", { className: "text-body-sm text-subtle" }, N.length ? "Choose All channels to see every named thread." : `Threads appear here once someone names them: ${a}, or ask an agent.`)) : /* @__PURE__ */ M.createElement(M.Fragment, null, K.pinned.length > 0 && J("Pinned threads", fe, !0), pe && /* @__PURE__ */ M.createElement("button", {
 		type: "button",
 		className: "text-body-sm",
-		"aria-expanded": E,
-		onClick: re,
+		"aria-expanded": D,
+		onClick: ne,
 		style: {
 			...$,
 			width: "auto",
 			gap: "var(--space-1)",
 			padding: "0 var(--space-2)",
-			marginInlineStart: H ? zt : 0
+			marginInlineStart: H ? Ht : 0
 		}
-	}, E ? /* @__PURE__ */ M.createElement(it, null) : /* @__PURE__ */ M.createElement(rt, null), E ? "Fewer pinned" : `${q.hidden} more pinned`), K.pinned.length > 0 && K.active.length > 0 && /* @__PURE__ */ M.createElement("hr", { style: {
+	}, D ? /* @__PURE__ */ M.createElement(rt, null) : /* @__PURE__ */ M.createElement(nt, null), D ? "Fewer pinned" : `${q.hidden} more pinned`), K.pinned.length > 0 && K.active.length > 0 && /* @__PURE__ */ M.createElement("hr", { style: {
 		border: "none",
 		borderTop: "1px solid var(--border-color-standard, rgba(127,127,127,.25))",
 		margin: "var(--space-2) var(--space-2)",
 		marginInlineStart: me
 	} }), J("Named threads", K.active), K.done.length > 0 && /* @__PURE__ */ M.createElement("section", { "aria-label": "Done threads" }, /* @__PURE__ */ M.createElement("button", {
 		type: "button",
-		"aria-expanded": w,
-		onClick: () => T((e) => !e),
+		"aria-expanded": T,
+		onClick: () => E((e) => !e),
 		style: {
 			...$,
 			width: "auto",
 			gap: "var(--space-1)",
 			padding: "0 var(--space-2)"
 		}
-	}, w ? /* @__PURE__ */ M.createElement(it, null) : /* @__PURE__ */ M.createElement(rt, null), "Done (", K.done.length, ")"), w && J("Done threads", K.done))) : null, c.partial && /* @__PURE__ */ M.createElement("p", {
+	}, T ? /* @__PURE__ */ M.createElement(rt, null) : /* @__PURE__ */ M.createElement(nt, null), "Done (", K.done.length, ")"), T && J("Done threads", K.done))) : null, c.partial && /* @__PURE__ */ M.createElement("p", {
 		className: "text-caption text-subtle",
 		style: { margin: 0 }
 	}, "Showing the most recently titled threads."))) : /* @__PURE__ */ M.createElement("p", {
@@ -1958,12 +1991,12 @@ function Gt({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 		}
 	}, "This community connection can't read thread titles."));
 }
-function Kt({ relay: e }) {
+function Yt({ relay: e }) {
 	let t = Le(e);
-	return t.status === "ready" ? /* @__PURE__ */ M.createElement(qt, { session: t.session }) : null;
+	return t.status === "ready" ? /* @__PURE__ */ M.createElement(Xt, { session: t.session }) : null;
 }
-function qt({ session: e }) {
-	let { titles: t } = Re(e), { unread: n, working: r } = qe(e, M.useMemo(() => [...new Set([...t?.values() ?? []].map((e) => e.channel))], [t]));
+function Xt({ session: e }) {
+	let { titles: t } = Re(e), { unread: n, working: r } = X(e, M.useMemo(() => [...new Set([...t?.values() ?? []].map((e) => e.channel))], [t]));
 	if (!t) return null;
 	let i = [...r.keys()].filter((e) => t.has(e)).length;
 	if (i) return /* @__PURE__ */ M.createElement("span", {
@@ -1976,7 +2009,7 @@ function qt({ session: e }) {
 			gap: "var(--space-1)",
 			color: "var(--text-subtle)"
 		}
-	}, /* @__PURE__ */ M.createElement(at, null), i);
+	}, /* @__PURE__ */ M.createElement(it, null), i);
 	let a = [...n.keys()].filter((e) => t.has(e)).length;
 	return a ? /* @__PURE__ */ M.createElement("span", {
 		role: "img",
@@ -1991,7 +2024,7 @@ function qt({ session: e }) {
 	}) : null;
 }
 // src/index.tsx
-var Jt = "jhedlund.threads", Yt = [
+var Zt = "jhedlund.threads", Qt = [
 	"react",
 	"pages",
 	"relay",
@@ -2000,12 +2033,12 @@ var Jt = "jhedlund.threads", Yt = [
 	"conversation",
 	"agents"
 ];
-function Xt(e) {
+function $t(e) {
 	N(e.react);
 	let { relay: t, navigation: n } = e;
 	e.effect(() => z), e.effect(() => ke), e.effect(() => {
 		let e = document.createElement("style");
-		return e.dataset.plugin = Jt, e.textContent = ot, document.head.append(e), () => e.remove();
+		return e.dataset.plugin = Zt, e.textContent = at, document.head.append(e), () => e.remove();
 	});
 	let r = e.conversation.registerThreadLabel?.({
 		id: "thread-title",
@@ -2023,12 +2056,17 @@ function Xt(e) {
 		title: "Threads",
 		primary: !0,
 		icon: _t,
-		badge: () => /* @__PURE__ */ M.createElement(Kt, { relay: t }),
-		component: () => /* @__PURE__ */ M.createElement(Ht, {
+		badge: () => /* @__PURE__ */ M.createElement(Yt, { relay: t }),
+		component: () => /* @__PURE__ */ M.createElement(Gt, {
 			relay: t,
 			navigation: n,
 			renameHint: i ? "right-click a thread's tab and choose Rename thread" : "use Name thread… in a message's menu"
 		})
+	}), e.reflect.get("sidebarSections")?.registerCard?.({
+		id: "threads",
+		title: "Threads",
+		header: !1,
+		component: yt({ relay: t })
 	}), e.shortcuts.register({
 		id: "open-threads",
 		title: "Open Threads",
@@ -2043,7 +2081,7 @@ function Xt(e) {
 			n.open({
 				version: 1,
 				kind: "plugin",
-				pluginId: Jt,
+				pluginId: Zt,
 				pageId: "threads"
 			});
 		}
@@ -2056,17 +2094,17 @@ function Xt(e) {
 		id: "thread-marks",
 		title: "Thread pin and done",
 		placement: "composer",
-		component: st
+		component: ot
 	}), i || e.conversation.registerMessageAction({
 		id: "name-thread",
 		title: "Name thread…",
-		icon: Ye,
+		icon: Je,
 		matches: (e) => !!e.channelId,
 		component: ht
 	}), e.agents.addTool({
-		name: ne,
-		description: re,
-		inputSchema: D,
+		name: te,
+		description: ne,
+		inputSchema: re,
 		call: j
 	}), e.agents.addInstructions({
 		id: "name-threads",
@@ -2074,15 +2112,15 @@ function Xt(e) {
 	});
 	let { agents: a } = e;
 	if (a.wake && a.snapshot) {
-		let n = a.snapshot.bind(a), r = xt({
+		let n = a.snapshot.bind(a), r = wt({
 			since: Math.floor(Date.now() / 1e3) - 600,
-			readRoot: Ct(t),
-			readTitle: St(t),
+			readRoot: Et(t),
+			readTitle: Tt(t),
 			agentKey: (e) => n().agents.find((t) => t.pubkey === e)?.key,
-			wake: (e, n, r) => wt(a, B(t.snapshot().session), e, {
+			wake: (e, n, r) => Dt(a, B(t.snapshot().session), e, {
 				channel: n,
 				root: r,
-				text: vt
+				text: xt
 			})
 		});
 		e.effect(() => {
@@ -2099,4 +2137,4 @@ function Xt(e) {
 		});
 	}
 }
-export { Xt as apply, Yt as inject };
+export { $t as apply, Qt as inject };
