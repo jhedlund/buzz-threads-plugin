@@ -3,5 +3,6 @@
   "name": "Threads",
   "apiVersion": 1,
   "description": "Name threads, see named threads across your channels with unread counts and working agents, and pin or finish them. Names are shared with the channel.",
+  "updates": { "defaultEnabled": true },
   "discovery": { "category": "communication", "tags": ["messaging", "threads"] }
 }
