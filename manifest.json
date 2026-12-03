@@ -12,10 +12,5 @@
       "messaging",
       "threads"
     ]
-  },
-  "host": {
-    "agentHooks": [
-      "buzz.claude-code/claude-code"
-    ]
   }
 }
