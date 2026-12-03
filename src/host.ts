@@ -161,6 +161,40 @@ export type Navigation = Readonly<{
   open(target: OpenTarget): Promise<{ status: string }>;
 }>;
 
+/** Optional `sidebarSections` service (read via `ctx.reflect.get`). A plugin
+ * registers its own sidebar card so its page is pinned straight into the
+ * Messages sidebar instead of sitting inside the host's Plugins card. */
+export type SidebarCardRowProps = Readonly<{
+  label: string;
+  icon?: ReactTypes.ReactNode;
+  /** Short text at the row's end, such as a count or a status. */
+  trailing?: string | undefined;
+  /** Opened on click; the row shows selected while it is open. */
+  destination: OpenTarget;
+}>;
+export type SidebarCardBodyProps = Readonly<{
+  /** What the sidebar has open. */
+  target: OpenTarget;
+  open(destination: OpenTarget): void;
+  /** False once this plugin is disabled or replaced. */
+  active(): boolean;
+  /** The host's own sidebar row, so a card's rows match every other card's. */
+  Row: ReactTypes.ComponentType<SidebarCardRowProps>;
+}>;
+export type SidebarCardContribution = Readonly<{
+  id: string;
+  title: string;
+  icon?: ReactTypes.ReactNode;
+  /** False draws no title row, so the body is the whole card. Absent on
+   * older hosts, which draw one. */
+  header?: false;
+  component: ReactTypes.ComponentType<SidebarCardBodyProps>;
+}>;
+export type SidebarSections = Readonly<{
+  /** Absent on older hosts. */
+  registerCard?(card: SidebarCardContribution): void;
+}>;
+
 /** buzz-mcp/client.ts `BuzzClient`, the part an added tool uses. */
 export type BuzzClient = Readonly<{
   pubkey: string;
@@ -175,6 +209,9 @@ export type Context = Readonly<{
   relay: RelayData;
   navigation: Navigation;
   effect(start: () => (() => void) | void): void;
+  /** Optional services not listed in `inject`; `undefined` on hosts without
+   * them. See `SidebarSections` for the one this plugin reads. */
+  reflect: Readonly<{ get<T = unknown>(name: string): T | undefined }>;
   pages: Readonly<{
     register(page: {
       id: string;

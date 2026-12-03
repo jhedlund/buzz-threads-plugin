@@ -1,9 +1,10 @@
 // Threads: named threads for Buzz, as an installed plugin.
 import { INSTRUCTIONS, runTitleTool, TOOL_DESCRIPTION, TOOL_NAME, TOOL_SCHEMA } from "./agent.ts";
 import { NameThread, renameThread, TitleChip } from "./channel.tsx";
-import type { Context, RelaySession } from "./host.ts";
+import type { Context, RelaySession, SidebarSections } from "./host.ts";
 import { bindReact, React } from "./react.ts";
 import { THREADS_ICON } from "./icon.ts";
+import { ThreadsSidebarCard } from "./sidebar.tsx";
 import { disposeMarksStates } from "./marksState.ts";
 import { disposeStores, titleStore } from "./stores.ts";
 import { createTitleWake, deliverWake, relayRoot, relayTitleState, WAKE_TEXT } from "./titleWake.ts";
@@ -62,6 +63,17 @@ export function apply(ctx: Context) {
         }
       />
     ),
+  });
+
+  // Pin Threads straight into the Messages sidebar. Newer hosts tuck every
+  // primary plugin page inside a single Plugins card; this gives Threads its
+  // own sidebar row instead. Older hosts without the service keep the page in
+  // their own navigation.
+  ctx.reflect.get<SidebarSections>("sidebarSections")?.registerCard?.({
+    id: "threads",
+    title: "Threads",
+    header: false,
+    component: ThreadsSidebarCard({ relay }),
   });
 
   // Activity owns Mod+Shift+T (its threads filter).
