@@ -32,6 +32,7 @@ export const INSTRUCTIONS = [
   "- When a new top-level message names you, call `threads_title` with `if_unset: true` and a 3–7 word title saying what the thread is about, before your first reply.",
   "- When you start a new thread yourself (for example, splitting off work), call `threads_title` with `thread` set to the new root message's id, `if_unset: true`, and a 3–7 word title.",
   "Don't rename a thread someone already named unless asked.",
+  "- If the Threads plugin wakes you because a thread has no title, name it as above and end the turn without posting.",
 ].join("\n");
 
 const HEX = /^[0-9a-f]{64}$/i;

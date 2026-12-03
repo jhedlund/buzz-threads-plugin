@@ -1,12 +1,12 @@
 // Threads: named threads for Buzz, as an installed plugin.
 import { INSTRUCTIONS, runTitleTool, TOOL_DESCRIPTION, TOOL_NAME, TOOL_SCHEMA } from "./agent.ts";
 import { NameThread, renameThread, TitleChip } from "./channel.tsx";
-import type { Context } from "./host.ts";
+import type { Context, RelaySession } from "./host.ts";
 import { bindReact, React } from "./react.ts";
 import { THREADS_ICON } from "./icon.ts";
 import { disposeMarksStates } from "./marksState.ts";
-import { CLAUDE_HARNESS, createTitleNudge, relayTitleState } from "./nudge.ts";
 import { disposeStores, titleStore } from "./stores.ts";
+import { createTitleWake, relayRoot, relayTitleState, WAKE_TEXT } from "./titleWake.ts";
 import { ThreadMarks } from "./threadMarks.tsx";
 import { ThreadsBadge, ThreadsPage } from "./ThreadsPage.tsx";
 import { SCOPED_CSS, TagIcon } from "./ui.tsx";
@@ -109,23 +109,46 @@ export function apply(ctx: Context) {
   });
   ctx.agents.addInstructions({ id: "name-threads", text: INSTRUCTIONS });
 
-  // Claude agents that answer a new thread without naming it are sent back
-  // once to name it. Hosts without agent hooks keep the instructions alone.
-  if (ctx.agents.registerHook) {
-    const nudge = createTitleNudge(relayTitleState(relay));
-    const record = (input: unknown) =>
-      input && typeof input === "object" ? (input as Record<string, unknown>) : {};
-    ctx.agents.registerHook({
-      id: "title-new-thread",
-      harness: CLAUDE_HARNESS,
-      event: "UserPromptSubmit",
-      run: (input, context) => nudge.prompt(record(input), context),
+  // An agent that answers a new thread without naming it is woken there once
+  // to name it. Hosts without plugin wakes keep the instructions alone.
+  const { agents } = ctx;
+  if (agents.wake && agents.snapshot) {
+    const wake = agents.wake.bind(agents);
+    const snapshot = agents.snapshot.bind(agents);
+    const titleWake = createTitleWake({
+      since: Math.floor(Date.now() / 1000) - 600,
+      readRoot: relayRoot(relay),
+      readTitle: relayTitleState(relay),
+      agentKey: (pubkey) => snapshot().agents.find((agent) => agent.pubkey === pubkey)?.key,
+      async wake(agent, channel, root) {
+        const request = { channel, root, text: WAKE_TEXT };
+        if (agents.supportsGuardedWake !== true) return wake(agent, request);
+        // Dropped if the thread is named before the wake is delivered.
+        const session = relay.snapshot().session;
+        return wake(agent, request, {
+          current: () => !titleStore(session).get(channel, root)?.title,
+        });
+      },
     });
-    ctx.agents.registerHook({
-      id: "title-before-reply",
-      harness: CLAUDE_HARNESS,
-      event: "PreToolUse",
-      run: (input, context) => nudge.tool(record(input), context),
+    ctx.effect(() => {
+      let session: RelaySession | undefined;
+      let stop: (() => void) | undefined;
+      const follow = () => {
+        const next = relay.snapshot().session;
+        if (next === session) return;
+        stop?.();
+        session = next;
+        const activity = next.agentActivity;
+        const observe = () => void titleWake.observe(activity.snapshot().local ?? []);
+        stop = activity.subscribe(observe);
+        observe();
+      };
+      const unsubscribe = relay.subscribe(follow);
+      follow();
+      return () => {
+        unsubscribe();
+        stop?.();
+      };
     });
   }
 }

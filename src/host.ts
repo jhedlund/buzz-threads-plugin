@@ -64,8 +64,11 @@ export type ThreadActivitySnapshot = Readonly<{
 }>;
 
 export type LocalWork = Readonly<{
+  /** The agent's pubkey. */
   agent: string;
   channelId: string;
+  /** The message the turn answers, or a wake's own request ID. */
+  messageId?: string;
   threadRootId?: string;
   thread?: boolean;
   syntheticMessage?: boolean;
@@ -242,16 +245,19 @@ export type Context = Readonly<{
       ): Promise<string>;
     }): void;
     addInstructions(instructions: { id: string; text: string }): void;
-    /** features/agents/hooks.ts: native hook events of an agent type the
-     * manifest's `host.agentHooks` names. A non-empty result is the answer. */
-    registerHook?(hook: {
-      id: string;
-      harness: string;
-      event: string;
-      run(
-        input: unknown,
-        context: Readonly<{ agent: string; session: string }>,
-      ): unknown | Promise<unknown>;
-    }): void;
+    /** features/agents/service.ts `AgentsSnapshot`: the selected
+     * community's agents, while it is connected. */
+    snapshot?(): Readonly<{
+      agents: readonly Readonly<{ key: string; pubkey: string }>[];
+    }>;
+    /** Wakes an agent this copy of the app runs in one of its conversations,
+     * with `text` from this plugin. The guarded form rechecks `current`
+     * before delivery and drops the wake when it says no. */
+    readonly supportsGuardedWake?: true;
+    wake?(
+      agent: string,
+      wake: Readonly<{ channel: string; root?: string; text: string }>,
+      options?: Readonly<{ signal?: AbortSignal; current: () => boolean }>,
+    ): void | Promise<Readonly<{ status: string; reason?: string }>>;
   }>;
 }>;
