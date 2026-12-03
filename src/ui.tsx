@@ -256,4 +256,10 @@ dialog[data-jhedlund-threads]::backdrop { background: rgba(0,0,0,.4); }
 /* Trial: a done thread's title dimmed in the channel (text only; the check
    stays full strength). .45 is the floor: about 3:1 on a dark theme. */
 [data-jhedlund-threads][data-thread-chip][data-done] [data-chip-title] { opacity: .45; }
+/* A done thread's opening message dims too, back to full while the message
+   itself (not the chip) is hovered or holds focus, so marking it done from
+   the chip shows at once. Its siblings are reached through the chip's parent
+   (the host's message body), so no host class or attribute is named. */
+:has(> [data-jhedlund-threads][data-thread-chip][data-done]) > :not([data-thread-chip]) { opacity: .6; transition: opacity .12s; }
+:has(> [data-jhedlund-threads][data-thread-chip][data-done]):has(> :not([data-thread-chip]):is(:hover, :focus-within)) > :not([data-thread-chip]) { opacity: 1; }
 `;

@@ -12,9 +12,10 @@ and keeping track of them.
   thread comes back when something new happens in it.
 - **In the channel:** a thread's name shows under its first message, on the
   same side as its replies, and opens the thread. A pin or check beside it
-  shows it's pinned or done (a done thread's name is dimmed); click it to
-  undo, or hover the name to pin it or mark it done. Name a thread with
-  **Name thread…** in a message's menu, or from the Threads page.
+  shows it's pinned or done (a done thread's name and opening message are
+  dimmed until you hover it); click it to undo, or hover the name to pin it
+  or mark it done. Name a thread with **Name thread…** in a message's menu,
+  or from the Threads page.
 - **Inside a named thread:** **Pin** and **Mark done** sit above its reply box
   and show whether the thread is already pinned or done, so you can file it
   without going back to the Threads page.
