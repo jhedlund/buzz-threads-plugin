@@ -28,12 +28,14 @@ export type NewThread = Readonly<{ channel: string; root: string }>;
  * routing in `<context>`, then the event record in `<buzz-event>`; the event
  * being the thread root is what makes the thread new. */
 export function newThreadOf(prompt: string): NewThread | undefined {
-  const context = /<context>\n([\s\S]*?)\n<\/context>/.exec(prompt)?.[1];
+  // Sections start on their own line; message text is JSON-escaped onto one
+  // line, so it can't open one.
+  const context = /^<context>\n([\s\S]*?)\n<\/context>$/m.exec(prompt)?.[1];
   if (!context || !/^Scope: thread$/m.test(context)) return undefined;
   const root = /^Thread root: (\S+)$/m.exec(context)?.[1];
   const channel = /^Channel: (?:.* \(#([^)\s]+)\)|(\S+))$/m.exec(context);
-  const id = /<buzz-event>\s*\{"id":"([0-9a-f]{64})"/i.exec(prompt)?.[1];
-  if (!root || !HEX.test(root) || !channel || !id || !/<mention>/.test(prompt)) return undefined;
+  const id = /^<buzz-event>\n\{"id":"([0-9a-f]{64})"/im.exec(prompt)?.[1];
+  if (!root || !HEX.test(root) || !channel || !id || !/^<mention>$/m.test(prompt)) return undefined;
   if (id.toLowerCase() !== root.toLowerCase()) return undefined;
   return { channel: channel[1] ?? channel[2]!, root: root.toLowerCase() };
 }
@@ -52,16 +54,39 @@ const deny = (reason: string) => ({
   },
 });
 
+const field = (args: Input, name: string) => {
+  const value = args[name];
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+};
+
+/** Whether a post goes into the thread itself, as buzz-app's `send` and
+ * `reply_in_subthread` route it (buzz-mcp/tools.ts): `send` with no channel
+ * and no reply, or replying to the root, and a subthread under the root.
+ * Anything this can't prove from the arguments counts as elsewhere. */
+export function intoThread(tool: string, args: Input, thread: NewThread) {
+  if (tool === "mcp__buzz__reply_in_subthread")
+    return field(args, "parent")?.toLowerCase() === thread.root;
+  const channel = field(args, "channel");
+  const reply = field(args, "reply")?.toLowerCase();
+  if (channel !== undefined && channel !== thread.channel) return false;
+  return reply === undefined ? channel === undefined : reply === thread.root;
+}
+
 export function createTitleNudge(readState: ReadTitleState) {
   // Threads awaiting a title, by agent and Claude session.
   const pending = new Map<string, NewThread>();
+  // Claude's own session id, which every hook input carries. The adapter's
+  // id can still be empty on a fresh launch's first prompt, so it can't stand in.
   const key = (input: Input, context: HookContext) =>
-    `${context.agent}:${typeof input.session_id === "string" && input.session_id ? input.session_id : context.session}`;
+    typeof input.session_id === "string" && input.session_id
+      ? `${context.agent}:${input.session_id}`
+      : undefined;
 
   return {
     /** UserPromptSubmit: each turn replaces what its session waits for. */
     prompt(input: Input, context: HookContext) {
       const id = key(input, context);
+      if (!id) return {};
       pending.delete(id);
       const thread = typeof input.prompt === "string" ? newThreadOf(input.prompt) : undefined;
       if (!thread) return {};
@@ -78,11 +103,10 @@ export function createTitleNudge(readState: ReadTitleState) {
     async tool(input: Input, context: HookContext) {
       if (typeof input.tool_name !== "string" || !SEND_TOOLS.has(input.tool_name)) return {};
       const id = key(input, context);
-      const thread = pending.get(id);
-      if (!thread) return {};
-      const args = (input.tool_input ?? {}) as Input;
-      if (typeof args.channel === "string" && args.channel && args.channel !== thread.channel)
-        return {};
+      const thread = id ? pending.get(id) : undefined;
+      if (!id || !thread) return {};
+      // A post elsewhere neither waits nor uses up the one refusal.
+      if (!intoThread(input.tool_name, (input.tool_input ?? {}) as Input, thread)) return {};
       pending.delete(id);
       const state = await readState(thread).catch(() => undefined);
       return state === "untitled" ? deny(NUDGE_REASON) : {};
