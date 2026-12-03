@@ -5,6 +5,7 @@ import type { Context } from "./host.ts";
 import { bindReact, React } from "./react.ts";
 import { THREADS_ICON } from "./icon.ts";
 import { disposeMarksStates } from "./marksState.ts";
+import { CLAUDE_HARNESS, createTitleNudge, relayTitleState } from "./nudge.ts";
 import { disposeStores, titleStore } from "./stores.ts";
 import { ThreadMarks } from "./threadMarks.tsx";
 import { ThreadsBadge, ThreadsPage } from "./ThreadsPage.tsx";
@@ -107,4 +108,24 @@ export function apply(ctx: Context) {
     call: runTitleTool,
   });
   ctx.agents.addInstructions({ id: "name-threads", text: INSTRUCTIONS });
+
+  // Claude agents that answer a new thread without naming it are sent back
+  // once to name it. Hosts without agent hooks keep the instructions alone.
+  if (ctx.agents.registerHook) {
+    const nudge = createTitleNudge(relayTitleState(relay));
+    const record = (input: unknown) =>
+      input && typeof input === "object" ? (input as Record<string, unknown>) : {};
+    ctx.agents.registerHook({
+      id: "title-new-thread",
+      harness: CLAUDE_HARNESS,
+      event: "UserPromptSubmit",
+      run: (input, context) => nudge.prompt(record(input), context),
+    });
+    ctx.agents.registerHook({
+      id: "title-before-reply",
+      harness: CLAUDE_HARNESS,
+      event: "PreToolUse",
+      run: (input, context) => nudge.tool(record(input), context),
+    });
+  }
 }

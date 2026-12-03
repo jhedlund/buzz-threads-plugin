@@ -242,5 +242,16 @@ export type Context = Readonly<{
       ): Promise<string>;
     }): void;
     addInstructions(instructions: { id: string; text: string }): void;
+    /** features/agents/hooks.ts: native hook events of an agent type the
+     * manifest's `host.agentHooks` names. A non-empty result is the answer. */
+    registerHook?(hook: {
+      id: string;
+      harness: string;
+      event: string;
+      run(
+        input: unknown,
+        context: Readonly<{ agent: string; session: string }>,
+      ): unknown | Promise<unknown>;
+    }): void;
   }>;
 }>;

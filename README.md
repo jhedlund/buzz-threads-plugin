@@ -20,7 +20,10 @@ and keeping track of them.
   and show whether the thread is already pinned or done, so you can file it
   without going back to the Threads page.
 - **Agents** get a `threads_title` tool and a short standing instruction to
-  name threads they're asked into or start themselves.
+  name threads they're asked into or start themselves. If a Claude agent goes
+  to answer a new thread before naming it, the plugin sends that first message
+  back once and asks it to name the thread first. That uses Buzz's agent
+  hooks for the Claude Code agent type, which Buzz asks you to allow.
 
 ![The Threads page: one-line pinned threads with the rest folded behind "more pinned", then named threads across channels with unread counts and an agent working in one](docs/threads-page.png)
 
