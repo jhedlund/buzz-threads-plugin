@@ -4,7 +4,8 @@
 // it. Works for any agent type this copy of Buzz runs; anything this can't
 // decide leaves the thread alone.
 import { threadRootOf } from "./agent.ts";
-import type { LocalWork, NostrEvent, RelayData } from "./host.ts";
+import type { Context, LocalWork, NostrEvent, RelayData } from "./host.ts";
+import type { TitleStore } from "./stores.ts";
 import { ARTIFACT_KIND, tag, threadTitleId } from "./titles.ts";
 
 export const WAKE_TEXT =
@@ -112,4 +113,29 @@ export function relayRoot(relay: RelayData, timeout = 5000) {
     });
     return event && tag(event, "h") === channel ? event : undefined;
   };
+}
+
+type Wake = Readonly<{ channel: string; root: string; text: string }>;
+
+/** Wakes `agent` with `request`. On hosts with guarded wakes, the wake is
+ * dropped if the thread is named before delivery: `titles` is kept following
+ * the relay until then, and while it hasn't loaded, the strong read that
+ * found the thread untitled stands. */
+export async function deliverWake(
+  agents: Pick<Context["agents"], "wake" | "supportsGuardedWake">,
+  titles: TitleStore,
+  agent: string,
+  request: Wake,
+) {
+  if (!agents.wake) return;
+  if (agents.supportsGuardedWake !== true) return agents.wake(agent, request);
+  const stop = titles.subscribe(() => {});
+  try {
+    // Before the store loads, get() finds nothing and the strong read stands.
+    return await agents.wake(agent, request, {
+      current: () => !titles.get(request.channel, request.root)?.title,
+    });
+  } finally {
+    stop();
+  }
 }

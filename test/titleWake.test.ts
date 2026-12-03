@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { LocalWork, NostrEvent, RelayData } from "../src/host.ts";
-import { createTitleWake, relayTitleState, type TitleState } from "../src/titleWake.ts";
+import type { TitleStore } from "../src/stores.ts";
+import { createTitleWake, deliverWake, relayTitleState, type TitleState } from "../src/titleWake.ts";
 import { titleRevision } from "../src/titles.ts";
 
 const ROOT = "a".repeat(64);
@@ -164,5 +165,88 @@ describe("relayTitleState", () => {
     assert.equal(await relayTitleState(relay([], ["other"]))(CH, ROOT), undefined);
     assert.equal(await relayTitleState(relay([], [CH], "connecting"))(CH, ROOT), undefined);
     await assert.rejects(relayTitleState(relay(new Error("down")))(CH, ROOT));
+  });
+});
+
+describe("deliverWake", () => {
+  const request = { channel: CH, root: ROOT, text: "name it" };
+  /** A title store whose contents the test changes while a wake is queued. */
+  function store() {
+    let titles: Map<string, { title: string }> | undefined;
+    let subscribers = 0;
+    const titleStore = {
+      snapshot: () => ({ titles }),
+      subscribe: () => {
+        subscribers++;
+        return () => void subscribers--;
+      },
+      get: () => titles?.get("t"),
+    } as unknown as TitleStore;
+    return {
+      titleStore,
+      subscribers: () => subscribers,
+      load: (title?: string) => void (titles = new Map(title ? [["t", { title }]] : [])),
+    };
+  }
+  /** A host whose guarded wake runs `during` while queued, then asks `current`. */
+  const host = (during: () => void) => {
+    const calls: unknown[] = [];
+    return {
+      calls,
+      agents: {
+        supportsGuardedWake: true as const,
+        async wake(agent: string, wake: unknown, options?: { current: () => boolean }) {
+          calls.push({ agent, wake });
+          during();
+          return options!.current()
+            ? { status: "delivered" }
+            : { status: "dropped", reason: "stale" };
+        },
+      },
+    };
+  };
+
+  it("drops the wake when the thread is named while it is queued", async () => {
+    const titles = store();
+    const { agents } = host(() => {
+      assert.equal(titles.subscribers(), 1, "titles are followed until delivery");
+      titles.load("Named meanwhile");
+    });
+    assert.deepEqual(await deliverWake(agents, titles.titleStore, "k", request), {
+      status: "dropped",
+      reason: "stale",
+    });
+    assert.equal(titles.subscribers(), 0, "and no longer after");
+  });
+
+  it("delivers while the thread stays untitled or the titles haven't loaded", async () => {
+    for (const loaded of [true, false]) {
+      const titles = store();
+      const { agents, calls } = host(() => loaded && titles.load());
+      assert.deepEqual(await deliverWake(agents, titles.titleStore, "k", request), {
+        status: "delivered",
+      });
+      assert.deepEqual(calls, [{ agent: "k", wake: request }]);
+    }
+  });
+
+  it("stops following titles when the wake fails", async () => {
+    const titles = store();
+    const agents = {
+      supportsGuardedWake: true as const,
+      wake: async () => {
+        throw new Error("queue full");
+      },
+    };
+    await assert.rejects(deliverWake(agents, titles.titleStore, "k", request));
+    assert.equal(titles.subscribers(), 0);
+  });
+
+  it("wakes without a guard on older hosts", async () => {
+    const titles = store();
+    const calls: unknown[][] = [];
+    await deliverWake({ wake: (...args: unknown[]) => void calls.push(args) }, titles.titleStore, "k", request);
+    assert.deepEqual(calls, [["k", request]]);
+    assert.equal(titles.subscribers(), 0);
   });
 });

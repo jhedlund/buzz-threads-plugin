@@ -6,7 +6,7 @@ import { bindReact, React } from "./react.ts";
 import { THREADS_ICON } from "./icon.ts";
 import { disposeMarksStates } from "./marksState.ts";
 import { disposeStores, titleStore } from "./stores.ts";
-import { createTitleWake, relayRoot, relayTitleState, WAKE_TEXT } from "./titleWake.ts";
+import { createTitleWake, deliverWake, relayRoot, relayTitleState, WAKE_TEXT } from "./titleWake.ts";
 import { ThreadMarks } from "./threadMarks.tsx";
 import { ThreadsBadge, ThreadsPage } from "./ThreadsPage.tsx";
 import { SCOPED_CSS, TagIcon } from "./ui.tsx";
@@ -113,22 +113,18 @@ export function apply(ctx: Context) {
   // to name it. Hosts without plugin wakes keep the instructions alone.
   const { agents } = ctx;
   if (agents.wake && agents.snapshot) {
-    const wake = agents.wake.bind(agents);
     const snapshot = agents.snapshot.bind(agents);
     const titleWake = createTitleWake({
       since: Math.floor(Date.now() / 1000) - 600,
       readRoot: relayRoot(relay),
       readTitle: relayTitleState(relay),
       agentKey: (pubkey) => snapshot().agents.find((agent) => agent.pubkey === pubkey)?.key,
-      async wake(agent, channel, root) {
-        const request = { channel, root, text: WAKE_TEXT };
-        if (agents.supportsGuardedWake !== true) return wake(agent, request);
-        // Dropped if the thread is named before the wake is delivered.
-        const session = relay.snapshot().session;
-        return wake(agent, request, {
-          current: () => !titleStore(session).get(channel, root)?.title,
-        });
-      },
+      wake: (agent, channel, root) =>
+        deliverWake(agents, titleStore(relay.snapshot().session), agent, {
+          channel,
+          root,
+          text: WAKE_TEXT,
+        }),
     });
     ctx.effect(() => {
       let session: RelaySession | undefined;
