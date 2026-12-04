@@ -413,8 +413,9 @@ function ThreadsView({
           </div>
         ) : (
           // The whole row opens the thread through one button stretched under
-          // it; the pin, the title's rename pencil and the mark buttons sit
-          // above it. A compact row's vertical padding lives in SCOPED_CSS, so
+          // it; the pin, the rename pencil (trailing the title) and the mark
+          // buttons sit above it, re-enabling pointer events over the opener.
+          // A compact row's vertical padding lives in SCOPED_CSS, so
           // a narrow pane can turn it back into two lines.
           <div
             data-row=""
@@ -506,6 +507,27 @@ function ThreadsView({
                     {unread}
                   </span>
                 )}
+                {writer && (
+                  <span
+                    data-reveal=""
+                    style={{
+                      flex: "none",
+                      pointerEvents: "auto",
+                      marginInlineStart: "var(--space-2)",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      style={iconButton}
+                      aria-label={`Rename ${row.title}`}
+                      title="Rename (or right-click the row)"
+                      disabled={!!saving}
+                      onClick={() => setEditing(row.root)}
+                    >
+                      <PencilIcon />
+                    </button>
+                  </span>
+                )}
               </span>
               <span className="text-caption text-subtle" data-meta-below={compact ? "" : undefined} style={ellipsis}>
                 {meta}
@@ -523,20 +545,6 @@ function ThreadsView({
                   {copied === row.root ? <CheckIcon /> : <LinkIcon />}
                 </button>
               </span>
-              {writer && (
-                <span data-reveal="" style={{ marginInlineEnd: "var(--space-2)" }}>
-                  <button
-                    type="button"
-                    style={iconButton}
-                    aria-label={`Rename ${row.title}`}
-                    title="Rename (or right-click the row)"
-                    disabled={!!saving}
-                    onClick={() => setEditing(row.root)}
-                  >
-                    <PencilIcon />
-                  </button>
-                </span>
-              )}
               {unread > 0 && (
                 <span data-reveal="">
                   <button
