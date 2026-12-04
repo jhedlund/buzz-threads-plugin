@@ -779,30 +779,41 @@ function SessionBadge({ session }: { session: RelaySession }) {
   const { unread, working } = useThreadSignals(session, channels);
   if (!titles) return null;
   const busy = [...working.keys()].filter((key) => titles.has(key)).length;
+  const unreadThreads = [...unread.keys()].filter((key) => titles.has(key)).length;
+  // A busy entry still carries the unread dot: an agent working somewhere is
+  // no reason to hide that a thread has a reply waiting.
   if (busy)
     return (
       <span
         className="text-caption"
         role="img"
-        aria-label={`Agents working in ${busy} named ${busy === 1 ? "thread" : "threads"}`}
+        aria-label={
+          unreadThreads
+            ? `Agents working in ${busy} named ${busy === 1 ? "thread" : "threads"}, ${unreadThreads} unread`
+            : `Agents working in ${busy} named ${busy === 1 ? "thread" : "threads"}`
+        }
         style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-1)", color: "var(--text-subtle)" }}
       >
         <WorkingDots />
         {busy}
+        {unreadThreads ? <span aria-hidden="true" style={UNREAD_DOT} /> : null}
       </span>
     );
-  const unreadThreads = [...unread.keys()].filter((key) => titles.has(key)).length;
   return unreadThreads ? (
     <span
       role="img"
       aria-label={`${unreadThreads} unread named ${unreadThreads === 1 ? "thread" : "threads"}`}
-      style={{
-        display: "block",
-        width: "0.375rem",
-        height: "0.375rem",
-        borderRadius: "50%",
-        background: "var(--affordance-prominent-mark)",
-      }}
+      style={UNREAD_DOT}
     />
   ) : null;
 }
+
+/** The sidebar entry's unread dot, shared by the busy and idle marks. */
+const UNREAD_DOT: React.CSSProperties = {
+  display: "block",
+  flex: "none",
+  width: "0.375rem",
+  height: "0.375rem",
+  borderRadius: "50%",
+  background: "var(--affordance-prominent-mark)",
+};
