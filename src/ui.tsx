@@ -228,6 +228,15 @@ export const SCOPED_CSS = `
 [data-jhedlund-threads] [data-row]:hover [data-reveal],
 [data-jhedlund-threads] [data-row]:has(:focus-visible) [data-reveal] { opacity: 1; }
 @media (hover: none) { [data-jhedlund-threads] [data-reveal] { opacity: 1; } }
+/* Row-action icons read as buttons: the one under the pointer or keyboard
+   focus takes a highlight and full-strength ink, so the copy-link can't be
+   mistaken for the done check beside it. */
+[data-jhedlund-threads] [data-icon-btn] { transition: background .1s, color .1s; }
+[data-jhedlund-threads] [data-icon-btn]:not(:disabled):hover,
+[data-jhedlund-threads] [data-icon-btn]:focus-visible {
+  background: var(--surface-active, rgba(127,127,127,.16));
+  color: var(--text-navigation);
+}
 [data-jhedlund-threads] [data-row]:hover { background: var(--surface-hover, rgba(127,127,127,.08)); }
 /* A pinned row's gutter pin: dim at rest, full on hover or focus. */
 [data-jhedlund-threads] [data-pin-on] { opacity: .55; }

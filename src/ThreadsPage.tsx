@@ -122,6 +122,7 @@ function Header({ onRefresh, filter }: { onRefresh?: () => void; filter?: React.
       {onRefresh && (
         <button
           type="button"
+          data-icon-btn=""
           style={{ ...iconButton, marginInlineStart: "auto" }}
           aria-label="Refresh threads"
           title="Refresh"
@@ -459,6 +460,7 @@ function ThreadsView({
               >
                 <button
                   type="button"
+                  data-icon-btn=""
                   style={iconButton}
                   aria-label={`${pinned ? "Unpin" : "Pin"} ${row.title}`}
                   aria-pressed={pinned}
@@ -518,13 +520,14 @@ function ThreadsView({
                   >
                     <button
                       type="button"
+                      data-icon-btn=""
                       style={iconButton}
                       aria-label={`Rename ${row.title}`}
                       title="Rename (or right-click the row)"
                       disabled={!!saving}
                       onClick={() => setEditing(row.root)}
                     >
-                      <PencilIcon />
+                      <PencilIcon size={18} />
                     </button>
                   </span>
                 )}
@@ -537,24 +540,26 @@ function ThreadsView({
               <span data-reveal="">
                 <button
                   type="button"
+                  data-icon-btn=""
                   style={iconButton}
                   aria-label={copied === row.root ? `Link to ${row.title} copied` : `Copy link to ${row.title}`}
                   title={copied === row.root ? "Link copied" : "Copy link to thread"}
                   onClick={() => void copyLink(row)}
                 >
-                  {copied === row.root ? <CheckIcon /> : <LinkIcon />}
+                  {copied === row.root ? <CheckIcon size={18} /> : <LinkIcon size={18} />}
                 </button>
               </span>
               {unread > 0 && (
                 <span data-reveal="">
                   <button
                     type="button"
+                    data-icon-btn=""
                     style={iconButton}
                     aria-label={`Mark ${row.title} read`}
                     title="Mark read"
                     onClick={() => void markRead(row)}
                   >
-                    <ChecksIcon />
+                    <ChecksIcon size={18} />
                   </button>
                 </span>
               )}
@@ -562,6 +567,7 @@ function ThreadsView({
                 <span data-reveal={done ? undefined : ""}>
                   <button
                     type="button"
+                    data-icon-btn=""
                     style={repliesRead ? iconButton : { ...iconButton, cursor: "default", opacity: 0.5 }}
                     aria-label={`${done ? "Reopen" : "Mark done"} ${row.title}`}
                     aria-pressed={done}
@@ -571,7 +577,7 @@ function ThreadsView({
                       marksState.mark(markChange("done", row, !done, frontierOf(row.channel, row.root)))
                     }
                   >
-                    {done ? <CheckCircleFilledIcon /> : <CheckCircleIcon />}
+                    {done ? <CheckCircleFilledIcon size={18} /> : <CheckCircleIcon size={18} />}
                   </button>
                 </span>
               )}
