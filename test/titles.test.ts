@@ -8,6 +8,7 @@ import {
   parseTitle,
   planTitle,
   readTitles,
+  threadLink,
   TitleConflict,
   threadTitleId,
   titleRevision,
@@ -39,6 +40,17 @@ describe("convention", () => {
   it("derives the same d as the SDK, whatever the root's case", async () => {
     assert.equal(await threadTitleId(ROOT), ROOT_ID);
     assert.equal(await threadTitleId(ROOT.toUpperCase()), ROOT_ID);
+  });
+
+  it("builds a canonical thread link that opens the thread, lowercasing the root", () => {
+    assert.equal(
+      threadLink(CHANNEL, ROOT),
+      `buzz://message?channel=${CHANNEL}&id=${ROOT}&thread=${ROOT}`,
+    );
+    assert.equal(
+      threadLink(CHANNEL, ROOT.toUpperCase()),
+      `buzz://message?channel=${CHANNEL}&id=${ROOT}&thread=${ROOT}`,
+    );
   });
 
   it("trims titles, treats blank as clearing and bounds UTF-8 bytes", () => {

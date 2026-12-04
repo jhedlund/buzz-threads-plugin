@@ -70,20 +70,26 @@ export function readCache(scope: string, store = storage()): PageCache | undefin
 
 const UI_PREFIX = "jhedlund.threads.ui.v1:";
 
-/** Page display choices, kept on this device per account and community and
- * shared across channel filters. Never synced. */
-export type UiPrefs = Readonly<{ pinsExpanded: boolean }>;
-const UI_DEFAULT: UiPrefs = { pinsExpanded: false };
+/** Page display choices, kept on this device per account and community.
+ * `channels` is the chosen channel filter (empty = every channel); an empty
+ * list means no filter. Never synced. */
+export type UiPrefs = Readonly<{ pinsExpanded: boolean; channels: readonly string[] }>;
+const UI_DEFAULT: UiPrefs = { pinsExpanded: false, channels: [] };
 
 export function readUi(scope: string, store = storage()): UiPrefs {
   try {
     const raw = store?.getItem(UI_PREFIX + scope);
     const value: unknown = raw ? JSON.parse(raw) : undefined;
-    return value &&
-      typeof value === "object" &&
-      typeof (value as { pinsExpanded?: unknown }).pinsExpanded === "boolean"
-      ? { pinsExpanded: (value as UiPrefs).pinsExpanded }
-      : UI_DEFAULT;
+    if (!value || typeof value !== "object") return UI_DEFAULT;
+    // Read each field on its own so an older record (pins only, no channels)
+    // keeps its pins choice instead of resetting to the default.
+    const v = value as { pinsExpanded?: unknown; channels?: unknown };
+    return {
+      pinsExpanded: typeof v.pinsExpanded === "boolean" ? v.pinsExpanded : false,
+      channels: Array.isArray(v.channels)
+        ? v.channels.filter((c): c is string => typeof c === "string")
+        : [],
+    };
   } catch {
     return UI_DEFAULT;
   }
@@ -91,7 +97,10 @@ export function readUi(scope: string, store = storage()): UiPrefs {
 
 export function writeUi(scope: string, prefs: UiPrefs, store = storage()) {
   try {
-    store?.setItem(UI_PREFIX + scope, JSON.stringify({ pinsExpanded: prefs.pinsExpanded }));
+    store?.setItem(
+      UI_PREFIX + scope,
+      JSON.stringify({ pinsExpanded: prefs.pinsExpanded, channels: [...prefs.channels] }),
+    );
   } catch {
     // Quota or privacy mode: the choice lasts until the page closes.
   }

@@ -133,6 +133,12 @@ export type Row = ThreadTitle & Readonly<{ activeAt: number }>;
 export const activityKey = (channel: string, root: string) =>
   `${channel} ${root.toLowerCase()}`;
 
+/** The shareable Buzz link that opens a thread, in the host's canonical thread
+ * form (`buzz://message?channel=&id=&thread=`); the root is both the message
+ * and the thread, so it opens the thread, not just the first message. */
+export const threadLink = (channel: string, root: string) =>
+  `buzz://message?channel=${channel}&id=${root.toLowerCase()}&thread=${root.toLowerCase()}`;
+
 /** Channels a live title revision may have changed. Only a fresh current
  * read says what changed; NIP-AR orders revisions by `prev`, not by time. */
 export async function staleChannels(

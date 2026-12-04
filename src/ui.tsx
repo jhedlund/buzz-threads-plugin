@@ -187,6 +187,28 @@ export const RefreshIcon = svg(["M20 11a8 8 0 0 0-14-4.5L4 9", "M4 4v5h5", "M4 1
 export const CaretRightIcon = svg(["M9 6l6 6-6 6"]);
 export const CaretDownIcon = svg(["M6 9l6 6 6-6"]);
 export const XIcon = svg(["M6 6l12 12", "M18 6L6 18"]);
+export const CheckIcon = svg(["M5 12l5 5 9-11"]);
+/** A chain-link, for the per-row "copy link". */
+export const LinkIcon = svg([
+  "M10 14a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1.5 1.5",
+  "M14 10a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1.5-1.5",
+]);
+/** A funnel, for the channel filter when it is narrowing the list. */
+export const FilterIcon = svg(["M4 5h16l-6 8v6l-4-2v-4z"]);
+
+/** Copies plain text to the clipboard, resolving true on success. Plugins
+ * can't reach the host's Tauri clipboard command, so this uses the async
+ * Clipboard API the webview exposes; a blocked or missing API resolves false
+ * instead of throwing, so the caller can show a quiet failure. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    if (!navigator.clipboard?.writeText) return false;
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** The animated dots the host shows for a working agent, approximated. */
 export function WorkingDots() {

@@ -10,13 +10,16 @@ import { relativeTime, workingDuration } from "./signals.ts";
 import { ChannelFilter } from "./ChannelFilter.tsx";
 import { readCache, readUi, writeCache, writeUi } from "./cache.ts";
 import { activityStore, type Frontier, newestFrontier, titleStore } from "./stores.ts";
-import { activityKey, normalizeTitle, type Row, writeTitle } from "./titles.ts";
+import { activityKey, normalizeTitle, type Row, threadLink, writeTitle } from "./titles.ts";
 import {
   CaretDownIcon,
   CaretRightIcon,
   CheckCircleFilledIcon,
   CheckCircleIcon,
+  CheckIcon,
   ChecksIcon,
+  copyText,
+  LinkIcon,
   PencilIcon,
   PinFilledIcon,
   PinIcon,
@@ -31,7 +34,6 @@ import {
   useTitles,
 } from "./ui.tsx";
 
-const ALL = "";
 /** Longest a first open with nothing cached waits for reply times. */
 const COLD_WAIT_MS = 4000;
 const message = (cause: unknown) =>
@@ -104,23 +106,23 @@ export function ThreadsPage({
   );
 }
 
-function Header({ onRefresh }: { onRefresh?: () => void }) {
+function Header({ onRefresh, filter }: { onRefresh?: () => void; filter?: React.ReactNode }) {
   return (
     <header
       style={{
         display: "flex",
         alignItems: "center",
-        justifyContent: "space-between",
         gap: "var(--space-2)",
         padding: pad,
         flex: "none",
       }}
     >
-      <h1 style={{ margin: 0, fontSize: "1rem" }}>Threads</h1>
+      <h1 style={{ margin: 0, fontSize: "1rem", flex: "none" }}>Threads</h1>
+      {filter}
       {onRefresh && (
         <button
           type="button"
-          style={iconButton}
+          style={{ ...iconButton, marginInlineStart: "auto" }}
           aria-label="Refresh threads"
           title="Refresh"
           onClick={onRefresh}
@@ -190,15 +192,31 @@ function ThreadsView({
   const marksState = useMarks(session, viewer, cache?.marks);
   const { marks } = marksState;
   const [saveError, setSaveError] = React.useState<string>();
-  const [filter, setFilter] = React.useState(ALL);
+  const [selectedChannels, setSelectedChannels] = React.useState<readonly string[]>(
+    () => readUi(scope).channels,
+  );
   const [editing, setEditing] = React.useState<string>();
   const [saving, setSaving] = React.useState<string>();
+  const [copied, setCopied] = React.useState<string>();
+  const copyTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  React.useEffect(() => () => clearTimeout(copyTimer.current), []);
   const [showDone, setShowDone] = React.useState(false);
   const [pinsExpanded, setPinsExpanded] = React.useState(() => readUi(scope).pinsExpanded);
+  // Both display choices live in one stored record, so each writer keeps the
+  // other's current value instead of clobbering it.
+  const writePrefs = (next: { pinsExpanded?: boolean; channels?: readonly string[] }) =>
+    writeUi(scope, {
+      pinsExpanded: next.pinsExpanded ?? pinsExpanded,
+      channels: next.channels ?? selectedChannels,
+    });
   const togglePins = () => {
     const next = !pinsExpanded;
     setPinsExpanded(next);
-    writeUi(scope, { pinsExpanded: next });
+    writePrefs({ pinsExpanded: next });
+  };
+  const changeFilter = (channels: readonly string[]) => {
+    setSelectedChannels(channels);
+    writePrefs({ channels });
   };
   const read = session.snapshotRead;
   const writer = session.configArtifactWriter;
@@ -295,10 +313,14 @@ function ThreadsView({
     }
   };
 
+  const chosen = React.useMemo(() => new Set(selectedChannels), [selectedChannels]);
   const sorted = (rows ?? [])
-    .filter((r) => filter === ALL || r.channel === filter)
+    .filter((r) => chosen.size === 0 || chosen.has(r.channel))
     .sort((a, b) => b.activeAt - a.activeAt);
-  const filterChannels = [...new Set((rows ?? []).map((r) => r.channel))]
+  // Channels to choose among: those with threads here now, plus any still
+  // filtered-for even though they have none right now, so the choice can be
+  // seen and cleared.
+  const filterChannels = [...new Set([...(rows ?? []).map((r) => r.channel), ...selectedChannels])]
     .map((id) => ({ value: id, label: names.get(id) ?? "Conversation" }))
     .sort((a, b) => a.label.localeCompare(b.label));
 
@@ -337,6 +359,17 @@ function ThreadsView({
     } catch (cause) {
       setSaveError(message(cause));
     }
+  };
+
+  const copyLink = async (row: Row) => {
+    setSaveError(undefined);
+    if (!(await copyText(threadLink(row.channel, row.root)))) {
+      setSaveError("Couldn't copy the link.");
+      return;
+    }
+    setCopied(row.root);
+    clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => setCopied(undefined), 1500);
   };
 
   const open = (row: Row) =>
@@ -479,6 +512,17 @@ function ThreadsView({
               </span>
             </span>
             <span style={{ position: "relative", display: "flex", flex: "none" }}>
+              <span data-reveal="">
+                <button
+                  type="button"
+                  style={iconButton}
+                  aria-label={copied === row.root ? `Link to ${row.title} copied` : `Copy link to ${row.title}`}
+                  title={copied === row.root ? "Link copied" : "Copy link to thread"}
+                  onClick={() => void copyLink(row)}
+                >
+                  {copied === row.root ? <CheckIcon /> : <LinkIcon />}
+                </button>
+              </span>
               {writer && (
                 <span data-reveal="" style={{ marginInlineEnd: "var(--space-2)" }}>
                   <button
@@ -595,20 +639,24 @@ function ThreadsView({
 
   return (
     <>
-      <Header onRefresh={refresh} />
+      <Header
+        onRefresh={refresh}
+        filter={
+          read && (rows?.length || selectedChannels.length) ? (
+            <ChannelFilter
+              value={selectedChannels}
+              choices={filterChannels}
+              onChange={changeFilter}
+            />
+          ) : undefined
+        }
+      />
       {!read ? (
         <p className="text-body text-subtle" style={{ margin: 0, padding: pad }}>
           This community connection can't read thread titles.
         </p>
       ) : (
         <>
-          <div style={{ display: "flex", alignItems: "center", gap: "var(--space-1)", padding: pad, flex: "none" }}>
-            <ChannelFilter
-              value={filter}
-              choices={[{ value: ALL, label: "All channels" }, ...filterChannels]}
-              onChange={setFilter}
-            />
-          </div>
           {error && (
             <p role="alert" className="text-body-sm" style={{ margin: 0, padding: pad }}>
               {error}
