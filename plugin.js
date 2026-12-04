@@ -1915,7 +1915,21 @@ function en({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 				background: "var(--affordance-prominent-mark)",
 				color: "var(--text-on-prominent, #fff)"
 			}
-		}, i)), /* @__PURE__ */ M.createElement("span", {
+		}, i), N && /* @__PURE__ */ M.createElement("span", {
+			"data-reveal": "",
+			style: {
+				flex: "none",
+				pointerEvents: "auto",
+				marginInlineStart: "var(--space-2)"
+			}
+		}, /* @__PURE__ */ M.createElement("button", {
+			type: "button",
+			style: $,
+			"aria-label": `Rename ${t.title}`,
+			title: "Rename (or right-click the row)",
+			disabled: !!C,
+			onClick: () => S(t.root)
+		}, /* @__PURE__ */ M.createElement(Xe, null)))), /* @__PURE__ */ M.createElement("span", {
 			className: "text-caption text-subtle",
 			"data-meta-below": n ? "" : void 0,
 			style: Xt
@@ -1929,17 +1943,7 @@ function en({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 			"aria-label": T === t.root ? `Link to ${t.title} copied` : `Copy link to ${t.title}`,
 			title: T === t.root ? "Link copied" : "Copy link to thread",
 			onClick: () => void me(t)
-		}, T === t.root ? /* @__PURE__ */ M.createElement(ot, null) : /* @__PURE__ */ M.createElement(st, null))), N && /* @__PURE__ */ M.createElement("span", {
-			"data-reveal": "",
-			style: { marginInlineEnd: "var(--space-2)" }
-		}, /* @__PURE__ */ M.createElement("button", {
-			type: "button",
-			style: $,
-			"aria-label": `Rename ${t.title}`,
-			title: "Rename (or right-click the row)",
-			disabled: !!C,
-			onClick: () => S(t.root)
-		}, /* @__PURE__ */ M.createElement(Xe, null))), i > 0 && /* @__PURE__ */ M.createElement("span", { "data-reveal": "" }, /* @__PURE__ */ M.createElement("button", {
+		}, T === t.root ? /* @__PURE__ */ M.createElement(ot, null) : /* @__PURE__ */ M.createElement(st, null))), i > 0 && /* @__PURE__ */ M.createElement("span", { "data-reveal": "" }, /* @__PURE__ */ M.createElement("button", {
 			type: "button",
 			style: $,
 			"aria-label": `Mark ${t.title} read`,
