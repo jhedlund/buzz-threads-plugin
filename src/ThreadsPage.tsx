@@ -49,8 +49,10 @@ const iconButton: React.CSSProperties = {
   padding: 0,
   border: "none",
   borderRadius: "var(--radius-control, 6px)",
-  background: "transparent",
-  color: "var(--text-subtle)",
+  // Resting colours flow through custom properties so the stylesheet's hover
+  // and focus rules (which set these vars) win over this inline style.
+  background: "var(--jhedlund-threads-btn-bg, transparent)",
+  color: "var(--jhedlund-threads-btn-fg, var(--text-subtle))",
   cursor: "pointer",
 };
 /** The pin column at the start of every row, when marks can change. */

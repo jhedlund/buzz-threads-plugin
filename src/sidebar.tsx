@@ -54,8 +54,10 @@ function ThreadsMark({
   const mark = React.useMemo(() => {
     if (!titles) return undefined;
     const busy = [...working.keys()].filter((key) => titles.has(key)).length;
-    if (busy) return `${busy} working`;
     const unreadThreads = [...unread.keys()].filter((key) => titles.has(key)).length;
+    // A busy row still has to show unread: an agent working in one thread is no
+    // reason to hide a reply waiting in another.
+    if (busy) return unreadThreads ? `${busy} working · unread` : `${busy} working`;
     return unreadThreads ? "Unread" : undefined;
   }, [titles, working, unread]);
   React.useEffect(() => onMark(mark), [mark, onMark]);

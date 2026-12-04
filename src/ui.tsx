@@ -234,8 +234,8 @@ export const SCOPED_CSS = `
 [data-jhedlund-threads] [data-icon-btn] { transition: background .1s, color .1s; }
 [data-jhedlund-threads] [data-icon-btn]:not(:disabled):hover,
 [data-jhedlund-threads] [data-icon-btn]:focus-visible {
-  background: var(--surface-active, rgba(127,127,127,.16));
-  color: var(--text-navigation);
+  --jhedlund-threads-btn-bg: var(--surface-active, rgba(127,127,127,.16));
+  --jhedlund-threads-btn-fg: var(--text-navigation);
 }
 [data-jhedlund-threads] [data-row]:hover { background: var(--surface-hover, rgba(127,127,127,.08)); }
 /* A pinned row's gutter pin: dim at rest, full on hover or focus. */
