@@ -965,7 +965,7 @@ function ut() {
 		"aria-hidden": "true"
 	}, /* @__PURE__ */ M.createElement("span", null), /* @__PURE__ */ M.createElement("span", null), /* @__PURE__ */ M.createElement("span", null));
 }
-var dt = "\n[data-jhedlund-threads] [data-reveal] { opacity: 0; }\n[data-jhedlund-threads] [data-row]:hover [data-reveal],\n[data-jhedlund-threads] [data-row]:has(:focus-visible) [data-reveal] { opacity: 1; }\n@media (hover: none) { [data-jhedlund-threads] [data-reveal] { opacity: 1; } }\n[data-jhedlund-threads] [data-row]:hover { background: var(--surface-hover, rgba(127,127,127,.08)); }\n/* A pinned row's gutter pin: dim at rest, full on hover or focus. */\n[data-jhedlund-threads] [data-pin-on] { opacity: .55; }\n[data-jhedlund-threads] [data-row]:hover [data-pin-on],\n[data-jhedlund-threads] [data-pin-on]:has(:focus-visible) { opacity: 1; }\n/* Compact (pinned) rows: one line with \"channel · age\" on the right, back to\n   two lines with it under the title when the list is too narrow for both. */\n[data-jhedlund-threads] [data-threads-list] { container-type: inline-size; }\n[data-jhedlund-threads] [data-compact] { padding-block: 0; }\n[data-jhedlund-threads] [data-meta-below] { display: none; }\n@container (max-width: 43rem) {\n  [data-jhedlund-threads] [data-compact] { padding-block: var(--space-1); }\n  [data-jhedlund-threads] [data-meta-inline] { display: none; }\n  [data-jhedlund-threads] [data-meta-below] { display: block; }\n}\n/* The in-thread marks bar lines up with the composer below it: the host's\n   composer width and centering, full width in compact density, narrower\n   gutters on small windows. */\n[data-marks-bar] {\n  display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1);\n  box-sizing: border-box;\n  width: min(calc(100% - 2 * var(--space-4)), var(--buzz-message-width, 52rem));\n  margin: 0 auto var(--space-1);\n}\n:where(html[data-message-density=\"compact\"]) [data-marks-bar] { width: calc(100% - 2 * var(--space-4)); }\n@media (max-width: 40.625rem) {\n  [data-marks-bar] { width: min(calc(100% - 2 * var(--space-3)), var(--buzz-message-width, 52rem)); }\n}\ndialog[data-jhedlund-threads]::backdrop { background: rgba(0,0,0,.4); }\n[data-threads-dots] { display: inline-flex; gap: 2px; align-items: center; }\n[data-threads-dots] > span { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: jhedlund-threads-dot 1.2s infinite ease-in-out; }\n[data-threads-dots] > span:nth-child(2) { animation-delay: .15s; }\n[data-threads-dots] > span:nth-child(3) { animation-delay: .3s; }\n@keyframes jhedlund-threads-dot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }\n@media (prefers-reduced-motion: reduce) { [data-threads-dots] > span { animation: none; opacity: .6; } }\n/* The timeline title chip sits on its message's side, like the host's\n   replies row (right under your own messages), with its pin and done toggles\n   on the outer side so revealing them never moves the title. */\n[data-jhedlund-threads][data-thread-chip] { display: flex; max-width: 100%; align-self: flex-start; }\n[data-viewer-message] [data-jhedlund-threads][data-thread-chip] { align-self: flex-end; margin-inline-end: var(--space-3); }\n[data-jhedlund-threads][data-thread-chip] > [data-row] { display: flex; align-items: center; min-width: 0; max-width: 100%; }\n[data-jhedlund-threads][data-thread-chip] [data-row]:hover { background: none; }\n[data-jhedlund-threads] [data-chip-marks] { display: inline-flex; flex: none; }\n/* Done nearest the title on both sides: reversed on your own messages. */\n[data-viewer-message] [data-jhedlund-threads] [data-chip-marks] { order: -1; flex-direction: row-reverse; }\n[data-jhedlund-threads] [data-chip-error] { padding-inline: var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }\n[data-viewer-message] [data-jhedlund-threads] [data-chip-error] { order: -2; }\n/* Trial: a done thread's title dimmed in the channel (text only; the check\n   stays full strength). .45 is the floor: about 3:1 on a dark theme. */\n[data-jhedlund-threads][data-thread-chip][data-done] [data-chip-title] { opacity: .45; }\n/* A done thread's opening message dims too, back to full while the message\n   itself (not the chip) is hovered or holds focus, so marking it done from\n   the chip shows at once. Its siblings are reached through the chip's parent\n   (the host's message body), so no host class or attribute is named. */\n:has(> [data-jhedlund-threads][data-thread-chip][data-done]) > :not([data-thread-chip]) { opacity: .6; transition: opacity .12s; }\n:has(> [data-jhedlund-threads][data-thread-chip][data-done]):has(> :not([data-thread-chip]):is(:hover, :focus-within)) > :not([data-thread-chip]) { opacity: 1; }\n";
+var dt = "\n[data-jhedlund-threads] [data-reveal] { opacity: 0; }\n[data-jhedlund-threads] [data-row]:hover [data-reveal],\n[data-jhedlund-threads] [data-row]:has(:focus-visible) [data-reveal] { opacity: 1; }\n@media (hover: none) { [data-jhedlund-threads] [data-reveal] { opacity: 1; } }\n/* Row-action icons read as buttons: the one under the pointer or keyboard\n   focus takes a highlight and full-strength ink, so the copy-link can't be\n   mistaken for the done check beside it. */\n[data-jhedlund-threads] [data-icon-btn] { transition: background .1s, color .1s; }\n[data-jhedlund-threads] [data-icon-btn]:not(:disabled):hover,\n[data-jhedlund-threads] [data-icon-btn]:focus-visible {\n  --jhedlund-threads-btn-bg: var(--surface-active, rgba(127,127,127,.16));\n  --jhedlund-threads-btn-fg: var(--text-navigation);\n}\n[data-jhedlund-threads] [data-row]:hover { background: var(--surface-hover, rgba(127,127,127,.08)); }\n/* A pinned row's gutter pin: dim at rest, full on hover or focus. */\n[data-jhedlund-threads] [data-pin-on] { opacity: .55; }\n[data-jhedlund-threads] [data-row]:hover [data-pin-on],\n[data-jhedlund-threads] [data-pin-on]:has(:focus-visible) { opacity: 1; }\n/* Compact (pinned) rows: one line with \"channel · age\" on the right, back to\n   two lines with it under the title when the list is too narrow for both. */\n[data-jhedlund-threads] [data-threads-list] { container-type: inline-size; }\n[data-jhedlund-threads] [data-compact] { padding-block: 0; }\n[data-jhedlund-threads] [data-meta-below] { display: none; }\n@container (max-width: 43rem) {\n  [data-jhedlund-threads] [data-compact] { padding-block: var(--space-1); }\n  [data-jhedlund-threads] [data-meta-inline] { display: none; }\n  [data-jhedlund-threads] [data-meta-below] { display: block; }\n}\n/* The in-thread marks bar lines up with the composer below it: the host's\n   composer width and centering, full width in compact density, narrower\n   gutters on small windows. */\n[data-marks-bar] {\n  display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1);\n  box-sizing: border-box;\n  width: min(calc(100% - 2 * var(--space-4)), var(--buzz-message-width, 52rem));\n  margin: 0 auto var(--space-1);\n}\n:where(html[data-message-density=\"compact\"]) [data-marks-bar] { width: calc(100% - 2 * var(--space-4)); }\n@media (max-width: 40.625rem) {\n  [data-marks-bar] { width: min(calc(100% - 2 * var(--space-3)), var(--buzz-message-width, 52rem)); }\n}\ndialog[data-jhedlund-threads]::backdrop { background: rgba(0,0,0,.4); }\n[data-threads-dots] { display: inline-flex; gap: 2px; align-items: center; }\n[data-threads-dots] > span { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: jhedlund-threads-dot 1.2s infinite ease-in-out; }\n[data-threads-dots] > span:nth-child(2) { animation-delay: .15s; }\n[data-threads-dots] > span:nth-child(3) { animation-delay: .3s; }\n@keyframes jhedlund-threads-dot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }\n@media (prefers-reduced-motion: reduce) { [data-threads-dots] > span { animation: none; opacity: .6; } }\n/* The timeline title chip sits on its message's side, like the host's\n   replies row (right under your own messages), with its pin and done toggles\n   on the outer side so revealing them never moves the title. */\n[data-jhedlund-threads][data-thread-chip] { display: flex; max-width: 100%; align-self: flex-start; }\n[data-viewer-message] [data-jhedlund-threads][data-thread-chip] { align-self: flex-end; margin-inline-end: var(--space-3); }\n[data-jhedlund-threads][data-thread-chip] > [data-row] { display: flex; align-items: center; min-width: 0; max-width: 100%; }\n[data-jhedlund-threads][data-thread-chip] [data-row]:hover { background: none; }\n[data-jhedlund-threads] [data-chip-marks] { display: inline-flex; flex: none; }\n/* Done nearest the title on both sides: reversed on your own messages. */\n[data-viewer-message] [data-jhedlund-threads] [data-chip-marks] { order: -1; flex-direction: row-reverse; }\n[data-jhedlund-threads] [data-chip-error] { padding-inline: var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }\n[data-viewer-message] [data-jhedlund-threads] [data-chip-error] { order: -2; }\n/* Trial: a done thread's title dimmed in the channel (text only; the check\n   stays full strength). .45 is the floor: about 3:1 on a dark theme. */\n[data-jhedlund-threads][data-thread-chip][data-done] [data-chip-title] { opacity: .45; }\n/* A done thread's opening message dims too, back to full while the message\n   itself (not the chip) is hovered or holds focus, so marking it done from\n   the chip shows at once. Its siblings are reached through the chip's parent\n   (the host's message body), so no host class or attribute is named. */\n:has(> [data-jhedlund-threads][data-thread-chip][data-done]) > :not([data-thread-chip]) { opacity: .6; transition: opacity .12s; }\n:has(> [data-jhedlund-threads][data-thread-chip][data-done]):has(> :not([data-thread-chip]):is(:hover, :focus-within)) > :not([data-thread-chip]) { opacity: 1; }\n";
 // src/threadMarks.tsx
 function ft({ session: e, channelId: t, threadRootId: n }) {
 	let r = e.viewer;
@@ -1314,8 +1314,8 @@ function Tt({ relay: e }) {
 function Et({ session: e, onMark: t }) {
 	let { titles: n } = Re(e), { unread: r, working: i } = qe(e, M.useMemo(() => [...new Set([...n?.values() ?? []].map((e) => e.channel))], [n])), a = M.useMemo(() => {
 		if (!n) return;
-		let e = [...i.keys()].filter((e) => n.has(e)).length;
-		return e ? `${e} working` : [...r.keys()].filter((e) => n.has(e)).length ? "Unread" : void 0;
+		let e = [...i.keys()].filter((e) => n.has(e)).length, t = [...r.keys()].filter((e) => n.has(e)).length;
+		return e ? t ? `${e} working · unread` : `${e} working` : t ? "Unread" : void 0;
 	}, [
 		n,
 		i,
@@ -1635,8 +1635,8 @@ var Kt = 4e3, qt = (e) => e instanceof Error ? e.message : String(e), Q = "var(-
 	padding: 0,
 	border: "none",
 	borderRadius: "var(--radius-control, 6px)",
-	background: "transparent",
-	color: "var(--text-subtle)",
+	background: "var(--jhedlund-threads-btn-bg, transparent)",
+	color: "var(--jhedlund-threads-btn-fg, var(--text-subtle))",
 	cursor: "pointer"
 }, Jt = "1.75rem", Yt = `calc(${Jt} + var(--space-2))`, Xt = {
 	overflow: "hidden",
@@ -1683,6 +1683,7 @@ function Qt({ onRefresh: e, filter: t }) {
 		flex: "none"
 	} }, "Threads"), t, e && /* @__PURE__ */ M.createElement("button", {
 		type: "button",
+		"data-icon-btn": "",
 		style: {
 			...$,
 			marginInlineStart: "auto"
@@ -1879,6 +1880,7 @@ function en({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 			}
 		}, /* @__PURE__ */ M.createElement("button", {
 			type: "button",
+			"data-icon-btn": "",
 			style: $,
 			"aria-label": `${r ? "Unpin" : "Pin"} ${t.title}`,
 			"aria-pressed": r,
@@ -1924,12 +1926,13 @@ function en({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 			}
 		}, /* @__PURE__ */ M.createElement("button", {
 			type: "button",
+			"data-icon-btn": "",
 			style: $,
 			"aria-label": `Rename ${t.title}`,
 			title: "Rename (or right-click the row)",
 			disabled: !!C,
 			onClick: () => S(t.root)
-		}, /* @__PURE__ */ M.createElement(Xe, null)))), /* @__PURE__ */ M.createElement("span", {
+		}, /* @__PURE__ */ M.createElement(Xe, { size: 18 })))), /* @__PURE__ */ M.createElement("span", {
 			className: "text-caption text-subtle",
 			"data-meta-below": n ? "" : void 0,
 			style: Xt
@@ -1939,18 +1942,21 @@ function en({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 			flex: "none"
 		} }, /* @__PURE__ */ M.createElement("span", { "data-reveal": "" }, /* @__PURE__ */ M.createElement("button", {
 			type: "button",
+			"data-icon-btn": "",
 			style: $,
 			"aria-label": T === t.root ? `Link to ${t.title} copied` : `Copy link to ${t.title}`,
 			title: T === t.root ? "Link copied" : "Copy link to thread",
 			onClick: () => void me(t)
-		}, T === t.root ? /* @__PURE__ */ M.createElement(ot, null) : /* @__PURE__ */ M.createElement(st, null))), i > 0 && /* @__PURE__ */ M.createElement("span", { "data-reveal": "" }, /* @__PURE__ */ M.createElement("button", {
+		}, T === t.root ? /* @__PURE__ */ M.createElement(ot, { size: 18 }) : /* @__PURE__ */ M.createElement(st, { size: 18 }))), i > 0 && /* @__PURE__ */ M.createElement("span", { "data-reveal": "" }, /* @__PURE__ */ M.createElement("button", {
 			type: "button",
+			"data-icon-btn": "",
 			style: $,
 			"aria-label": `Mark ${t.title} read`,
 			title: "Mark read",
 			onClick: () => void pe(t)
-		}, /* @__PURE__ */ M.createElement(tt, null))), G && /* @__PURE__ */ M.createElement("span", { "data-reveal": a ? void 0 : "" }, /* @__PURE__ */ M.createElement("button", {
+		}, /* @__PURE__ */ M.createElement(tt, { size: 18 }))), G && /* @__PURE__ */ M.createElement("span", { "data-reveal": a ? void 0 : "" }, /* @__PURE__ */ M.createElement("button", {
 			type: "button",
+			"data-icon-btn": "",
 			style: s ? $ : {
 				...$,
 				cursor: "default",
@@ -1961,7 +1967,7 @@ function en({ session: e, viewer: t, scope: n, communityOrigin: r, navigation: i
 			title: s ? a ? "Reopen" : "Mark done" : "Loading the thread's replies…",
 			disabled: !s,
 			onClick: () => m.mark(X("done", t, !a, I(t.channel, t.root)))
-		}, a ? /* @__PURE__ */ M.createElement(et, null) : /* @__PURE__ */ M.createElement($e, null)))), n && /* @__PURE__ */ M.createElement("span", {
+		}, a ? /* @__PURE__ */ M.createElement(et, { size: 18 }) : /* @__PURE__ */ M.createElement($e, { size: 18 })))), n && /* @__PURE__ */ M.createElement("span", {
 			className: "text-caption text-subtle",
 			"data-meta-inline": "",
 			style: {
@@ -2085,33 +2091,34 @@ function tn({ relay: e }) {
 function nn({ session: e }) {
 	let { titles: t } = Re(e), { unread: n, working: r } = qe(e, M.useMemo(() => [...new Set([...t?.values() ?? []].map((e) => e.channel))], [t]));
 	if (!t) return null;
-	let i = [...r.keys()].filter((e) => t.has(e)).length;
-	if (i) return /* @__PURE__ */ M.createElement("span", {
+	let i = [...r.keys()].filter((e) => t.has(e)).length, a = [...n.keys()].filter((e) => t.has(e)).length;
+	return i ? /* @__PURE__ */ M.createElement("span", {
 		className: "text-caption",
 		role: "img",
-		"aria-label": `Agents working in ${i} named ${i === 1 ? "thread" : "threads"}`,
+		"aria-label": a ? `Agents working in ${i} named ${i === 1 ? "thread" : "threads"}, ${a} unread` : `Agents working in ${i} named ${i === 1 ? "thread" : "threads"}`,
 		style: {
 			display: "inline-flex",
 			alignItems: "center",
 			gap: "var(--space-1)",
 			color: "var(--text-subtle)"
 		}
-	}, /* @__PURE__ */ M.createElement(ut, null), i);
-	let a = [...n.keys()].filter((e) => t.has(e)).length;
-	return a ? /* @__PURE__ */ M.createElement("span", {
+	}, /* @__PURE__ */ M.createElement(ut, null), i, a ? /* @__PURE__ */ M.createElement("span", {
+		"aria-hidden": "true",
+		style: rn
+	}) : null) : a ? /* @__PURE__ */ M.createElement("span", {
 		role: "img",
 		"aria-label": `${a} unread named ${a === 1 ? "thread" : "threads"}`,
-		style: {
-			display: "block",
-			width: "0.375rem",
-			height: "0.375rem",
-			borderRadius: "50%",
-			background: "var(--affordance-prominent-mark)"
-		}
+		style: rn
 	}) : null;
 }
-// src/index.tsx
-var rn = "jhedlund.threads", an = [
+var rn = {
+	display: "block",
+	flex: "none",
+	width: "0.375rem",
+	height: "0.375rem",
+	borderRadius: "50%",
+	background: "var(--affordance-prominent-mark)"
+}, an = "jhedlund.threads", on = [
 	"react",
 	"pages",
 	"relay",
@@ -2120,12 +2127,12 @@ var rn = "jhedlund.threads", an = [
 	"conversation",
 	"agents"
 ];
-function on(e) {
+function sn(e) {
 	N(e.react);
 	let { relay: t, navigation: n } = e;
 	e.effect(() => se), e.effect(() => ke), e.effect(() => {
 		let e = document.createElement("style");
-		return e.dataset.plugin = rn, e.textContent = dt, document.head.append(e), () => e.remove();
+		return e.dataset.plugin = an, e.textContent = dt, document.head.append(e), () => e.remove();
 	});
 	let r = e.conversation.registerThreadLabel?.({
 		id: "thread-title",
@@ -2168,7 +2175,7 @@ function on(e) {
 			n.open({
 				version: 1,
 				kind: "plugin",
-				pluginId: rn,
+				pluginId: an,
 				pageId: "threads"
 			});
 		}
@@ -2224,4 +2231,4 @@ function on(e) {
 		});
 	}
 }
-export { on as apply, an as inject };
+export { sn as apply, on as inject };
