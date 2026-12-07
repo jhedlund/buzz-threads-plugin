@@ -16,7 +16,8 @@ description: |
     on hosts that support it — on the thread tab, instead of the first line of the first
     message.
 
-  Titles and marks are stored on the relay and shared per channel. The plugin uses only
+  Thread titles are shared with everyone in the channel. Your pins and done marks are
+  personal — private to you and synced across your own devices. The plugin uses only
   Buzz's own host APIs: it opens no network connections of its own and runs no external
   processes.
 

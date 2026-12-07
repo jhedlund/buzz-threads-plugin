@@ -1,6 +1,6 @@
 // From `buzzodz plugin init`: one self-contained ES module, classic JSX, no
 // runtime imports (React and every capability come from the injected ctx).
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import manifest from './manifest.json';
 
@@ -30,11 +30,13 @@ export default defineConfig({
       // Settings → Plugins shows an icon.png beside the manifest.
       this.emitFile({ type: 'asset', fileName: 'icon.png', source: readFileSync('icon.png') });
       // dist/ mirrors the `release` branch the community directory lists, so emit the
-      // listing metadata and the screenshots it references (resolved against that commit).
-      this.emitFile({ type: 'asset', fileName: 'buzz-listing.yaml', source: readFileSync('buzz-listing.yaml') });
-      for (const name of readdirSync('docs')) {
-        if (name.endsWith('.png')) this.emitFile({ type: 'asset', fileName: `docs/${name}`, source: readFileSync(`docs/${name}`) });
-      }
+      // listing metadata and only the screenshots it references (resolved against that
+      // commit). Keeping it to the referenced files means any change to the public bundle
+      // shows up in the listing diff, and a stray PNG in docs/ never ships silently.
+      const listing = readFileSync('buzz-listing.yaml', 'utf8');
+      this.emitFile({ type: 'asset', fileName: 'buzz-listing.yaml', source: listing });
+      const referenced = new Set([...listing.matchAll(/^\s*-?\s*src:\s*["']?(docs\/[^\s"']+)/gm)].map((m) => m[1]));
+      for (const path of referenced) this.emitFile({ type: 'asset', fileName: path, source: readFileSync(path) });
     },
   }],
 });
