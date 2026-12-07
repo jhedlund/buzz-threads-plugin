@@ -1,0 +1,53 @@
+# Listing metadata for the Buzz community plugin directory (block/buzz-plugins).
+# Schema: https://github.com/block/buzz-plugins/blob/main/SPEC.md
+# Screenshot paths are repo-relative and resolve against the listed (release) commit.
+tagline: "Name your chat threads and track them across channels, then pin or finish the ones that matter."
+
+description: |
+  **Threads** gives Buzz conversations names you can find again.
+
+  - **Named threads.** Give any thread a short title. Titles are shared with everyone
+    in the channel, so the whole team sees the same names. Agents can name threads too,
+    through the `threads_title` tool.
+  - **One place to track them.** The Threads page lists your named threads across every
+    channel, with unread counts and which agents are working. Pin the ones you care
+    about; mark the rest done.
+  - **In-channel titles and tabs.** A named thread shows its title in the channel and —
+    on hosts that support it — on the thread tab, instead of the first line of the first
+    message.
+
+  Titles and marks are stored on the relay and shared per channel. The plugin uses only
+  Buzz's own host APIs: it opens no network connections of its own and runs no external
+  processes.
+
+category: communication
+
+tags:
+  - threads
+  - messaging
+  - organization
+  - agents
+  - productivity
+
+demo:
+  screenshots:
+    - src: docs/threads-page.png
+      caption: "The Threads page: named threads across every channel, with unread counts and working agents."
+    - src: docs/channel-and-tab.png
+      caption: "A named thread shows its title in the channel and on its tab."
+    - src: docs/thread-marks.png
+      caption: "Pin a thread or mark it done from inside it."
+    - src: docs/rename-thread.png
+      caption: "Rename a thread; the new name is shared with the channel."
+
+setup:
+  - title: "Add the plugin"
+    detail: "In Buzz, open Settings → Plugins → Manage plugins → Add, choose Git repository, and enter this repository's URL with the reference `release`. Buzz checks for updates hourly."
+  - title: "Name a thread"
+    detail: "Open any thread and give it a short title, or let an agent name it with the `threads_title` tool. The title is shared with everyone in the channel."
+  - title: "Track from the Threads page"
+    detail: "Open the Threads page from the sidebar to see your named threads across channels, pin the ones you care about, and mark threads done."
+
+links:
+  docs: "https://github.com/jhedlund/buzz-threads-plugin#readme"
+  support: "https://github.com/jhedlund/buzz-threads-plugin/issues"

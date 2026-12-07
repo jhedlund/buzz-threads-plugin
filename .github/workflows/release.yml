@@ -52,8 +52,11 @@ jobs:
           fi
           git -C "$out" rm -rfq --ignore-unmatch .
           git -C "$out" clean -fdq
-          cp dist/manifest.json dist/plugin.js dist/icon.png "$out/"
-          git -C "$out" add manifest.json plugin.js icon.png
+          # dist/ already holds everything the release branch (and the community
+          # directory) needs: plugin.js, manifest.json, icon.png, buzz-listing.yaml
+          # and docs/ screenshots. Copy the whole tree.
+          cp -r dist/. "$out/"
+          git -C "$out" add manifest.json plugin.js icon.png buzz-listing.yaml docs
           if git -C "$out" diff --cached --quiet; then
             echo "Build unchanged; nothing to publish."
             exit 0
