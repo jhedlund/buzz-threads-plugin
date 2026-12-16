@@ -219,7 +219,7 @@ describe("paged reads", () => {
     assert.equal(result.partial, false);
     assert.deepEqual(
       asked.map((f) => f.offset),
-      [undefined, 500, 1000],
+      [undefined, 499, 998],
     );
     assert.ok(asked.every((f) => f.limit === 500));
   });
@@ -264,8 +264,54 @@ describe("paged reads", () => {
       signal(),
     );
     assert.equal(result.partial, true);
-    assert.equal(asked.at(-1)?.offset, 10_000);
+    assert.equal(asked.at(-1)?.offset, 20 * 499);
     assert.ok(asked.every((f) => ((f.offset as number) ?? 0) <= 10_000));
+  });
+
+  it("restarts the batch when a deletion pulls another channel's title past a page", async () => {
+    // 500 titles in CHANNEL then one in OTHER, newest first; CHANNEL's
+    // newest is cleared after the first page, so OTHER's moves up a row.
+    const rows = [
+      ...(await many(500)),
+      await titleEvent("b", "Other channel", {
+        root: "b".repeat(64),
+        channel: OTHER,
+      }),
+    ];
+    let live = rows;
+    const asked: Record<string, unknown>[] = [];
+    const result = await readTitles(
+      async (filters) => {
+        const f = filters[0] as { limit: number; offset?: number };
+        asked.push(filters[0] as Record<string, unknown>);
+        const page = live.slice(f.offset ?? 0, (f.offset ?? 0) + f.limit);
+        if (asked.length === 1) live = rows.slice(1);
+        return page;
+      },
+      [CHANNEL, OTHER],
+      signal(),
+    );
+    assert.ok(result.titles.some((t) => t.revision === "b"));
+    assert.ok(!result.titles.some((t) => t.revision === "r0"));
+    assert.equal(result.titles.length, 500);
+    assert.equal(result.partial, false);
+  });
+
+  it("gives up as partial when the batch never holds still", async () => {
+    const rows = await many(1200);
+    let reads = 0;
+    const result = await readTitles(
+      async (filters) => {
+        const f = filters[0] as { limit: number; offset?: number };
+        // Every read sees one more head deleted from the top.
+        const live = rows.slice(reads++);
+        return live.slice(f.offset ?? 0, (f.offset ?? 0) + f.limit);
+      },
+      [CHANNEL],
+      signal(),
+    );
+    assert.equal(result.partial, true);
+    assert.ok(reads <= 2 * 4);
   });
 });
 

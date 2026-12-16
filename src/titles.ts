@@ -253,19 +253,42 @@ export async function titleRevision(
 /** Live titles in `channels`. A title counts only when its `d` is derived
  * from its root and its channel is one asked for. Reads page by `offset`
  * until a page comes back short; `partial` means the relay's offset cap
- * stopped it first. */
+ * stopped it first, or the batch kept changing under the read. */
 export async function readTitles(
   read: SnapshotRead,
   channels: readonly string[],
   signal: AbortSignal,
 ) {
-  // Keyed by revision: a title written mid-read shifts later pages down a
-  // row, so a page can repeat the previous page's last record.
-  const titles = new Map<string, ThreadTitle>();
+  const titles: ThreadTitle[] = [];
   let partial = false;
   for (let at = 0; at < channels.length; at += BATCH) {
     const batch = channels.slice(at, at + BATCH);
-    for (let offset = 0; ; offset += PAGE) {
+    const found = await readTitleBatch(read, batch, signal);
+    titles.push(...found.titles);
+    partial ||= found.partial;
+  }
+  return { titles, partial };
+}
+
+/** Restarts of one batch's paging before it settles for partial. */
+const MAX_RESTARTS = 3;
+
+/** One batch, paged. Pages overlap by a row: the relay lists heads newest
+ * first, so a head written mid-read pushes rows down (the overlap repeats,
+ * which keying by revision absorbs), while a head deleted or moved to the
+ * top from an earlier page pulls rows up past the boundary. That shows as
+ * the previous page's last row missing from the next page, and restarts
+ * the batch, since the skipped row can be in any channel of it. */
+async function readTitleBatch(
+  read: SnapshotRead,
+  batch: readonly string[],
+  signal: AbortSignal,
+) {
+  let titles = new Map<string, ThreadTitle>();
+  for (let restart = 0; restart <= MAX_RESTARTS; restart++) {
+    titles = new Map();
+    let last: string | undefined;
+    for (let offset = 0; ; offset += PAGE - 1) {
       const events = await read(
         [
           {
@@ -279,6 +302,7 @@ export async function readTitles(
         ],
         { signal },
       );
+      if (last !== undefined && !events.some((e) => e.id === last)) break;
       for (const event of events) {
         const title = parseTitle(event);
         if (
@@ -288,14 +312,12 @@ export async function readTitles(
         )
           titles.set(title.revision, title);
       }
-      if (events.length < PAGE) break;
-      if (offset + PAGE > MAX_OFFSET) {
-        partial = true;
-        break;
-      }
+      if (events.length < PAGE || offset + PAGE - 1 > MAX_OFFSET)
+        return { titles: [...titles.values()], partial: events.length >= PAGE };
+      last = events.at(-1)?.id;
     }
   }
-  return { titles: [...titles.values()], partial };
+  return { titles: [...titles.values()], partial: true };
 }
 
 /** Activity reads in flight at once. */

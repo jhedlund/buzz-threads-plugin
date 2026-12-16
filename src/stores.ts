@@ -31,7 +31,8 @@ export const retryDelay = (failures: number, random = Math.random) =>
 export type ThreadTitles = Readonly<{
   /** By activityKey(channel, root); undefined until the first read settles. */
   titles: ReadonlyMap<string, ThreadTitle> | undefined;
-  /** Some channel had more titles than one read returns. */
+  /** Some channel batch couldn't be read in full (offset cap, or titles
+   * kept changing under the read). */
   partial: boolean;
   error?: string | undefined;
 }>;
