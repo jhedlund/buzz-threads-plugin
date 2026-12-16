@@ -93,6 +93,29 @@ describe("threads_title", () => {
     assert.equal(tags.prev, "h1");
   });
 
+  it("neither reads nor writes through a record squatting the thread's slot", async () => {
+    const real = await titled("Real");
+    const otherRoot = {
+      ...real,
+      tags: real.tags.map(([k, v]) => (k === "root" ? [k, "d".repeat(64)] : [k ?? "", v ?? ""])),
+    };
+    const otherType = {
+      ...real,
+      tags: real.tags.map(([k, v]) => (k === "type" ? [k, "buzz.task"] : [k ?? "", v ?? ""])),
+    };
+    for (const squatter of [otherRoot, otherType]) {
+      const fake = fakeClient(squatter);
+      const ctx = { channel: CH, root: ROOT };
+      await assert.rejects(runTitleTool(fake.client, ctx, {}), /Another record holds/);
+      await assert.rejects(runTitleTool(fake.client, ctx, { title: "Mine" }), /Another record holds/);
+      await assert.rejects(
+        runTitleTool(fake.client, ctx, { title: "Mine", if_unset: true }),
+        /Another record holds/,
+      );
+      assert.equal(fake.published.length, 0);
+    }
+  });
+
   it("renames over the current head with prev", async () => {
     const fake = fakeClient(await titled("Old"));
     await runTitleTool(fake.client, { channel: CH, root: ROOT }, { title: "New" });

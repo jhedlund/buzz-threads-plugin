@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { EventTemplate, NostrEvent, RelayWriter } from "../src/host.ts";
 import {
+  FOREIGN_TITLE_RECORD,
+  isTitleRecord,
   normalizeTitle,
   parseTitle,
   planTitle,
@@ -186,6 +188,52 @@ describe("reads", () => {
     assert.deepEqual((asked[0] as Record<string, unknown>)["#type"], [
       "buzz.thread-title",
     ]);
+  });
+});
+
+/** Records squatting ROOT's title slot in CHANNEL: its `d`, but not a
+ * title of ROOT there. */
+async function squatters() {
+  const good = await titleEvent("s0", "Real");
+  const swap = (key: string, value: string) =>
+    event(
+      `s-${key}`,
+      good.tags.map(([k, v]) => (k === key ? [k, value] : [k ?? "", v ?? ""])),
+      "Squatter",
+    );
+  return [
+    swap("type", "buzz.task"),
+    swap("root", "c".repeat(64)),
+    swap("h", OTHER),
+    swap("d", OTHER),
+    { ...good, id: "s-kind", kind: 9 },
+  ];
+}
+
+describe("identity", () => {
+  it("accepts a canonical title record, whatever the root's case", async () => {
+    const good = await titleEvent("e1", "Good");
+    assert.equal(await isTitleRecord(good, CHANNEL, ROOT), true);
+    assert.equal(await isTitleRecord(good, CHANNEL, ROOT.toUpperCase()), true);
+  });
+
+  it("rejects a record with the wrong kind, type, channel, root or d", async () => {
+    for (const record of await squatters())
+      assert.equal(await isTitleRecord(record, CHANNEL, ROOT), false, record.id);
+  });
+
+  it("won't write over a record squatting the thread's slot", async () => {
+    // A record under another `d` isn't in the slot; the `#d` read drops it.
+    for (const record of (await squatters()).filter((r) => r.id !== "s-d")) {
+      const relay = fakeRelay(record);
+      await assert.rejects(
+        writeTitle(relay.read, relay.writer, { channel: CHANNEL, root: ROOT }, "Mine", signal()),
+        (error: Error) =>
+          !(error instanceof TitleConflict) && error.message === FOREIGN_TITLE_RECORD,
+        record.id,
+      );
+      assert.equal(relay.published.length, 0, record.id);
+    }
   });
 });
 

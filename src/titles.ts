@@ -396,6 +396,29 @@ export async function readHead(
     : undefined;
 }
 
+/** Whether `event` is the title record of `root` in `channel`: the
+ * convention's kind, type, channel, root and derived `d`. The relay keeps
+ * `d` unique but doesn't tie it to `root` or `type`, so any channel member
+ * can publish another record under a thread's `d`; a head read must not
+ * take that for the title. */
+export async function isTitleRecord(
+  event: NostrEvent,
+  channel: string,
+  root: string,
+) {
+  const lower = root.toLowerCase();
+  return (
+    event.kind === ARTIFACT_KIND &&
+    tag(event, "type") === TITLE_TYPE &&
+    tag(event, "h") === channel &&
+    tag(event, "root")?.toLowerCase() === lower &&
+    tag(event, "d") === (await threadTitleId(lower))
+  );
+}
+
+export const FOREIGN_TITLE_RECORD =
+  "Another record holds this thread's title slot, so its title can't be changed here.";
+
 /** Signs and sends one revision. Throws TitleConflict when the relay says
  * the head moved, and a plain error for anything else. */
 export async function deliver(
@@ -439,6 +462,8 @@ export async function writeTitle(
     await threadTitleId(expected.root),
     signal,
   );
+  if (event && !(await isTitleRecord(event, expected.channel, expected.root)))
+    throw new Error(FOREIGN_TITLE_RECORD);
   const head = event && {
     id: event.id,
     deleted: tag(event, "op") === "delete",

@@ -161,6 +161,15 @@ describe("relayTitleState", () => {
     assert.equal(await relayTitleState(relay([await head("delete")]))(CH, ROOT), "untitled");
   });
 
+  it("decides nothing when another record squats the thread's slot", async () => {
+    const real = await head("create");
+    const squatter = {
+      ...real,
+      tags: real.tags.map(([k, v]) => (k === "type" ? [k, "buzz.task"] : [k ?? "", v ?? ""])),
+    };
+    assert.equal(await relayTitleState(relay([squatter]))(CH, ROOT), undefined);
+  });
+
   it("decides nothing outside the person's channels or before the relay is ready", async () => {
     assert.equal(await relayTitleState(relay([], ["other"]))(CH, ROOT), undefined);
     assert.equal(await relayTitleState(relay([], [CH], "connecting"))(CH, ROOT), undefined);

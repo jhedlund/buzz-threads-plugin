@@ -6,7 +6,7 @@
 import { threadRootOf } from "./agent.ts";
 import type { Context, LocalWork, NostrEvent, RelayData } from "./host.ts";
 import type { TitleStore } from "./stores.ts";
-import { ARTIFACT_KIND, tag, threadTitleId } from "./titles.ts";
+import { ARTIFACT_KIND, isTitleRecord, tag, threadTitleId } from "./titles.ts";
 
 export const WAKE_TEXT =
   "This thread has no title yet. Name it now: call `threads_title` with `if_unset: true` and a 3–7 word title saying what the thread is about. Don't post a message about it.";
@@ -99,6 +99,8 @@ export function relayTitleState(relay: RelayData, timeout = 5000) {
     if (events.length === 0) return "untitled";
     const [head] = events;
     if (events.length !== 1 || !head || tag(head, "d") !== d) return undefined;
+    // Another record in the thread's slot: no title can be set, so no wake.
+    if (!(await isTitleRecord(head, channel, root))) return undefined;
     return tag(head, "op") === "delete" || !tag(head, "title") ? "untitled" : "titled";
   };
 }

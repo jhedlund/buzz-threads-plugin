@@ -4,13 +4,14 @@
 import type { BuzzClient, NostrEvent, ToolContext } from "./host.ts";
 import {
   ARTIFACT_KIND,
+  FOREIGN_TITLE_RECORD,
   isConflict,
+  isTitleRecord,
   normalizeTitle,
   planTitle,
   tag,
   threadTitleId,
   titleRevision,
-  TITLE_TYPE,
 } from "./titles.ts";
 
 export const TOOL_NAME = "threads_title";
@@ -88,9 +89,9 @@ export async function runTitleTool(
     const [found] = await client.query([
       { kinds: [ARTIFACT_KIND], "#h": [channel], "#d": [d], limit: 1, consistency: "strong" },
     ]);
-    return found && tag(found, "d") === d && tag(found, "type") === TITLE_TYPE
-      ? { id: found.id, deleted: tag(found, "op") === "delete", title: tag(found, "title") }
-      : undefined;
+    if (!found || tag(found, "d") !== d) return undefined;
+    if (!(await isTitleRecord(found, channel, root))) throw new Error(FOREIGN_TITLE_RECORD);
+    return { id: found.id, deleted: tag(found, "op") === "delete", title: tag(found, "title") };
   };
 
   if (args.title === undefined) {
