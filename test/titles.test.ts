@@ -191,6 +191,84 @@ describe("reads", () => {
   });
 });
 
+describe("paged reads", () => {
+  /** `n` distinct titles in CHANNEL, newest first, as the relay orders them. */
+  const many = (n: number) =>
+    Promise.all(
+      Array.from({ length: n }, (_, i) =>
+        titleEvent(`r${i}`, `Title ${i}`, {
+          root: i.toString(16).padStart(64, "0"),
+        }),
+      ),
+    );
+  /** A reader over `rows` that honours limit and offset, logging each filter. */
+  const pager = (rows: readonly NostrEvent[], asked: Record<string, unknown>[]) =>
+    async (filters: readonly Record<string, unknown>[]) => {
+      const f = filters[0] as { limit: number; offset?: number };
+      asked.push(filters[0] as Record<string, unknown>);
+      const from = f.offset ?? 0;
+      return rows.slice(from, from + f.limit);
+    };
+
+  it("reads past the first full page until a short one", async () => {
+    const rows = await many(1003);
+    const asked: Record<string, unknown>[] = [];
+    const result = await readTitles(pager(rows, asked), [CHANNEL], signal());
+    assert.equal(result.titles.length, 1003);
+    assert.ok(result.titles.some((t) => t.revision === "r1002"));
+    assert.equal(result.partial, false);
+    assert.deepEqual(
+      asked.map((f) => f.offset),
+      [undefined, 500, 1000],
+    );
+    assert.ok(asked.every((f) => f.limit === 500));
+  });
+
+  it("stops after an exactly full last page with one empty read", async () => {
+    const asked: Record<string, unknown>[] = [];
+    const result = await readTitles(
+      pager(await many(500), asked),
+      [CHANNEL],
+      signal(),
+    );
+    assert.equal(result.titles.length, 500);
+    assert.equal(result.partial, false);
+    assert.equal(asked.length, 2);
+  });
+
+  it("keeps a record a shifted page repeats only once", async () => {
+    const rows = await many(600);
+    let reads = 0;
+    const result = await readTitles(
+      async (filters) => {
+        const f = filters[0] as { limit: number; offset?: number };
+        // A title written between reads pushes every row down by one.
+        const from = (f.offset ?? 0) - (reads++ ? 1 : 0);
+        return rows.slice(from, from + f.limit);
+      },
+      [CHANNEL],
+      signal(),
+    );
+    assert.equal(result.titles.length, 600);
+  });
+
+  it("reports partial when the relay's offset cap stops the read", async () => {
+    const full = await many(500);
+    const asked: Record<string, unknown>[] = [];
+    const result = await readTitles(
+      async (filters) => {
+        asked.push(filters[0] as Record<string, unknown>);
+        return full;
+      },
+      [CHANNEL],
+      signal(),
+    );
+    assert.equal(result.partial, true);
+    assert.equal(asked.at(-1)?.offset, 10_000);
+    assert.ok(asked.every((f) => ((f.offset as number) ?? 0) <= 10_000));
+  });
+});
+
 /** Records squatting ROOT's title slot in CHANNEL: its `d`, but not a
  * title of ROOT there. */
 async function squatters() {

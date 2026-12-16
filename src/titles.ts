@@ -22,6 +22,8 @@ export const MAX_TITLE_BYTES = 512;
 const BATCH = 100;
 /** The session reader's page cap. */
 const PAGE = 500;
+/** The relay refuses an artifact read's `offset` above this. */
+const MAX_OFFSET = 10_000;
 /** Stream and forum reply kinds; edits and diffs are not new activity. */
 export const REPLY_KINDS = [9, 40002, 45003];
 
@@ -249,40 +251,51 @@ export async function titleRevision(
 }
 
 /** Live titles in `channels`. A title counts only when its `d` is derived
- * from its root and its channel is one asked for. */
+ * from its root and its channel is one asked for. Reads page by `offset`
+ * until a page comes back short; `partial` means the relay's offset cap
+ * stopped it first. */
 export async function readTitles(
   read: SnapshotRead,
   channels: readonly string[],
   signal: AbortSignal,
 ) {
-  const titles: ThreadTitle[] = [];
+  // Keyed by revision: a title written mid-read shifts later pages down a
+  // row, so a page can repeat the previous page's last record.
+  const titles = new Map<string, ThreadTitle>();
   let partial = false;
   for (let at = 0; at < channels.length; at += BATCH) {
     const batch = channels.slice(at, at + BATCH);
-    const events = await read(
-      [
-        {
-          kinds: [ARTIFACT_KIND],
-          "#h": batch,
-          "#type": [TITLE_TYPE],
-          artifact: "current",
-          limit: PAGE,
-        },
-      ],
-      { signal },
-    );
-    partial ||= events.length >= PAGE;
-    for (const event of events) {
-      const title = parseTitle(event);
-      if (
-        title &&
-        batch.includes(title.channel) &&
-        tag(event, "d") === (await threadTitleId(title.root))
-      )
-        titles.push(title);
+    for (let offset = 0; ; offset += PAGE) {
+      const events = await read(
+        [
+          {
+            kinds: [ARTIFACT_KIND],
+            "#h": batch,
+            "#type": [TITLE_TYPE],
+            artifact: "current",
+            limit: PAGE,
+            ...(offset && { offset }),
+          },
+        ],
+        { signal },
+      );
+      for (const event of events) {
+        const title = parseTitle(event);
+        if (
+          title &&
+          batch.includes(title.channel) &&
+          tag(event, "d") === (await threadTitleId(title.root))
+        )
+          titles.set(title.revision, title);
+      }
+      if (events.length < PAGE) break;
+      if (offset + PAGE > MAX_OFFSET) {
+        partial = true;
+        break;
+      }
     }
   }
-  return { titles, partial };
+  return { titles: [...titles.values()], partial };
 }
 
 /** Activity reads in flight at once. */
