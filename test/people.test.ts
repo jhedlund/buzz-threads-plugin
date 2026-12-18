@@ -107,9 +107,8 @@ describe("agent directory", () => {
     }
   });
 
-  it("asks again for a failed author only after the retry delay", async () => {
+  it("retries a failed read on its own while subscribed, without another want", async () => {
     mock.timers.enable({ apis: ["setTimeout"] });
-    let now = 1_000;
     let reads = 0;
     const directory = createDirectory(
       {
@@ -119,10 +118,12 @@ describe("agent directory", () => {
           return [attested(AGENT, 1)];
         },
       },
-      () => now,
+      () => 0.5,
     );
     const warn = mock.method(console, "warn", () => {});
     try {
+      let changes = 0;
+      directory.subscribe(() => changes++);
       directory.want([AGENT]);
       mock.timers.tick(100);
       await flush();
@@ -130,8 +131,40 @@ describe("agent directory", () => {
       directory.want([AGENT]);
       mock.timers.tick(100);
       await flush();
-      assert.equal(reads, 1, "too soon to retry");
-      now += 31_000;
+      assert.equal(reads, 1, "a want while the retry is pending doesn't read early");
+      mock.timers.tick(5_000);
+      await flush();
+      assert.equal(reads, 2, "the retry fires by itself");
+      assert.equal(directory.isAgent(AGENT), true);
+      assert.equal(changes, 1);
+    } finally {
+      warn.mock.restore();
+      directory.dispose();
+      mock.timers.reset();
+    }
+  });
+
+  it("leaves a failed author for the next want when no one is listening", async () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    let reads = 0;
+    const directory = createDirectory(
+      {
+        read: async () => {
+          reads++;
+          if (reads === 1) throw new Error("timeout");
+          return [attested(AGENT, 1)];
+        },
+      },
+      () => 0.5,
+    );
+    const warn = mock.method(console, "warn", () => {});
+    try {
+      directory.want([AGENT]);
+      mock.timers.tick(100);
+      await flush();
+      mock.timers.tick(60_000);
+      await flush();
+      assert.equal(reads, 1, "no listener, no retry");
       directory.want([AGENT]);
       mock.timers.tick(100);
       await flush();

@@ -398,6 +398,42 @@ export async function readActivity(
   return latest;
 }
 
+/** Each root's author, by activityKey, for roots with no replies: read by id
+ * in each channel, a batch at a time. A failed batch's roots go into `failed`
+ * and are left out. */
+export async function readRootAuthors(
+  read: (
+    filters: readonly Record<string, unknown>[],
+    options: { signal: AbortSignal },
+  ) => Promise<readonly NostrEvent[]>,
+  roots: readonly Readonly<{ channel: string; root: string }>[],
+  signal: AbortSignal,
+  failed: Set<string>,
+) {
+  const found = new Map<string, string>();
+  const byChannel = new Map<string, string[]>();
+  for (const { channel, root } of roots)
+    byChannel.set(channel, [...(byChannel.get(channel) ?? []), root]);
+  for (const [channel, all] of byChannel)
+    for (let at = 0; at < all.length; at += BATCH) {
+      const batch = all.slice(at, at + BATCH);
+      try {
+        const events = await read(
+          [{ ids: batch, "#h": [channel], limit: batch.length }],
+          { signal },
+        );
+        for (const event of events)
+          if (batch.includes(event.id) && tag(event, "h") === channel)
+            found.set(activityKey(channel, event.id), event.pubkey);
+      } catch (error) {
+        signal.throwIfAborted();
+        for (const root of batch) failed.add(activityKey(channel, root));
+        console.warn("Thread root read failed", error);
+      }
+    }
+  return found;
+}
+
 export class TitleConflict extends Error {
   constructor() {
     super(

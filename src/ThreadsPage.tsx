@@ -382,19 +382,31 @@ function ThreadsView({
   };
 
   // Awaiting review: the newest reply second holds only agents' replies, as
-  // the activity store saw it (only it knows authors). Unknown while another
-  // source has seen a newer or fuller second than the store has.
+  // the activity store saw it (only it knows authors), or, with no replies at
+  // all, an agent wrote the root. Unknown while another source has seen a
+  // newer or fuller second than the store has.
   const directory = useAgentDirectory(session);
+  // The store publishes root authors with each activity snapshot.
+  const rootAuthors = activityStore(session).rootAuthors();
   React.useEffect(() => {
-    directory.want(new Set([...activity.values()].flatMap((f) => f.authors ?? [])));
-  }, [directory, activity]);
+    directory.want(
+      new Set([
+        ...[...activity.values()].flatMap((f) => f.authors ?? []),
+        ...rootAuthors.values(),
+      ]),
+    );
+  }, [directory, activity, rootAuthors]);
   const awaitingOf = (row: Row) => {
     const key = activityKey(row.channel, row.root);
+    if (signals.working.has(key)) return false;
     const seen = activity.get(key);
     const newest = frontierOf(row.channel, row.root);
-    if (!seen || !newest || seen.at < newest.at) return false;
+    if (!seen) {
+      const author = rootAuthors.get(key);
+      return !newest && !!author && awaitingReview([author], viewer, directory.isAgent);
+    }
+    if (!newest || seen.at < newest.at) return false;
     if (seen.at === newest.at && !newest.ids.every((id) => seen.ids.includes(id))) return false;
-    if (signals.working.has(key)) return false;
     return awaitingReview(seen.authors, viewer, directory.isAgent);
   };
 

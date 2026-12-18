@@ -5,13 +5,12 @@
 // attestation `auth` tag, or `is_agent` / `isAgent` in its content. Agents
 // this copy of the app runs count too, profile or not.
 import type { NostrEvent, RelaySession } from "./host.ts";
+import { retryDelay } from "./stores.ts";
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const HEX128 = /^[0-9a-f]{128}$/;
 /** Authors per profile read. */
 const BATCH = 100;
-/** A failed read's authors are asked for again after this long. */
-const RETRY_MS = 30_000;
 const DEBOUNCE_MS = 50;
 
 export function profileIsAgent(event: NostrEvent) {
@@ -83,16 +82,34 @@ export function agentDirectory(session: RelaySession): AgentDirectory {
 
 export function createDirectory(
   session: Pick<RelaySession, "read">,
-  now: () => number = Date.now,
+  random: () => number = Math.random,
 ): AgentDirectory & { dispose(): void } {
   const known = new Map<string, boolean>();
-  /** Asked for and not answered: in flight, or failed at the given time. */
-  const pending = new Map<string, number | "reading">();
+  /** Asked for and not answered: in flight, or failed and waiting on a retry. */
+  const pending = new Map<string, "reading" | "failed">();
   const queue = new Set<string>();
   const listeners = new Set<() => void>();
   const controller = new AbortController();
   let version = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let failures = 0;
+  // Failed authors are read again with backoff while anyone is listening; a
+  // retry that finds no one leaves them for the next want().
+  const scheduleRetry = () => {
+    if (retry !== undefined) return;
+    failures++;
+    retry = setTimeout(() => {
+      retry = undefined;
+      if (!listeners.size) return;
+      for (const [pubkey, state] of pending)
+        if (state === "failed") {
+          pending.delete(pubkey);
+          queue.add(pubkey);
+        }
+      if (queue.size && timer === undefined) flush();
+    }, retryDelay(failures, random));
+  };
   const changed = () => {
     version++;
     for (const listener of [...listeners]) listener();
@@ -111,6 +128,7 @@ export function createDirectory(
         .then(
           (profiles) => {
             if (controller.signal.aborted) return;
+            failures = 0;
             for (const [pubkey, agent] of agentsAmong(batch, profiles)) {
               known.set(pubkey, agent);
               pending.delete(pubkey);
@@ -119,9 +137,9 @@ export function createDirectory(
           },
           (error) => {
             if (controller.signal.aborted) return;
-            const at = now();
-            for (const pubkey of batch) pending.set(pubkey, at);
+            for (const pubkey of batch) pending.set(pubkey, "failed");
             console.warn("Profile read failed", error);
+            scheduleRetry();
           },
         );
     }
@@ -137,8 +155,8 @@ export function createDirectory(
       for (const pubkey of pubkeys) {
         if (known.has(pubkey) || agents.has(pubkey) || queue.has(pubkey)) continue;
         const state = pending.get(pubkey);
-        if (state === "reading") continue;
-        if (state !== undefined && now() - state < RETRY_MS) continue;
+        if (state === "reading" || (state === "failed" && retry !== undefined)) continue;
+        pending.delete(pubkey);
         queue.add(pubkey);
       }
       if (queue.size && timer === undefined) timer = setTimeout(flush, DEBOUNCE_MS);
@@ -152,6 +170,7 @@ export function createDirectory(
     },
     dispose() {
       clearTimeout(timer);
+      clearTimeout(retry);
       controller.abort();
       listeners.clear();
     },

@@ -16,6 +16,7 @@ import {
   activityKey,
   noteReplies,
   readActivity,
+  readRootAuthors,
   readTitles,
   staleChannels,
   type ThreadTitle,
@@ -251,6 +252,9 @@ export type ActivityStore = Readonly<{
   /** True once this thread's replies were read successfully; a failed read
    * keeps it false while the read is retried. */
   known(channelId: string, rootId: string): boolean;
+  /** By activityKey: the root's author, for titled threads read with no
+   * replies. */
+  rootAuthors(): ReadonlyMap<string, string>;
   subscribe(listener: () => void): () => void;
   refresh(): void;
 }>;
@@ -267,6 +271,8 @@ function createActivityStore(session: RelaySession): ActivityStore {
   const latest = new Map<string, number>();
   const ids = new Map<string, ReadonlySet<string>>();
   const authors = new Map<string, ReadonlySet<string>>();
+  const roots = new Map<string, string>();
+  let rootsView: ReadonlyMap<string, string> = new Map();
   const read = new Set<string>();
   /** Roots whose reply read succeeded. */
   const known = new Set<string>();
@@ -288,6 +294,7 @@ function createActivityStore(session: RelaySession): ActivityStore {
         },
       ]),
     );
+    rootsView = new Map(roots);
     for (const listener of [...listeners]) listener();
   };
   const onTitles = () => {
@@ -306,6 +313,8 @@ function createActivityStore(session: RelaySession): ActivityStore {
       }
     for (const key of [...read]) if (!current.has(key)) read.delete(key);
     for (const key of [...known]) if (!current.has(key)) known.delete(key);
+    for (const key of [...roots.keys()])
+      if (!current.has(key)) dropped = roots.delete(key) || dropped;
     if (dropped) publish();
     const fresh = [...current].filter(([key]) => !read.has(key));
     if (!fresh.length) return;
@@ -314,44 +323,65 @@ function createActivityStore(session: RelaySession): ActivityStore {
     const seenAuthors = new Map<string, ReadonlySet<string>>();
     const failed = new Set<string>();
     const signal = controller.signal;
+    const relayRead = (
+      filters: readonly Record<string, unknown>[],
+      options: { signal: AbortSignal },
+    ) => session.read(filters, options);
+    let rootsFound = new Map<string, string>();
+    // A failed root read leaves the replies known; the thread is just read
+    // again later, with backoff, as a failed reply read is.
+    const rootFailed = new Set<string>();
     inflight++;
     readActivity(
-      (filters, options) => session.read(filters, options),
+      relayRead,
       fresh.map(([, title]) => title),
       signal,
       seen,
       failed,
       seenAuthors,
-    ).then(
-      (times) => {
-        if (signal.aborted) return;
-        for (const [key] of fresh) if (!failed.has(key)) known.add(key);
-        // Failed roots are read again later, with backoff.
-        for (const key of failed) read.delete(key);
-        if (!failed.size) failures = 0;
-        else if (retry === undefined) {
-          failures++;
-          retry = setTimeout(() => {
-            retry = undefined;
-            if (!signal.aborted) onTitles();
-          }, retryDelay(failures));
-        }
-        const now = titles.snapshot().titles;
-        for (const [key, at] of times) {
-          const was = latest.get(key) ?? 0;
-          if (!now?.has(key) || at < was) continue;
-          const found = seen.get(key) ?? new Set<string>();
-          const by = seenAuthors.get(key) ?? new Set<string>();
-          ids.set(key, at > was ? found : new Set([...(ids.get(key) ?? []), ...found]));
-          authors.set(key, at > was ? by : new Set([...(authors.get(key) ?? []), ...by]));
-          latest.set(key, at);
-        }
-      },
-      () => {},
-    ).finally(() => {
-      inflight--;
-      publish();
-    });
+    )
+      // A thread with no replies yet is still someone's: its root's author
+      // decides whether an agent started it and is waiting on a person.
+      .then(async (times) => {
+        const replyless = fresh
+          .filter(([key]) => !failed.has(key) && !times.has(key) && !latest.has(key))
+          .map(([, title]) => title);
+        if (replyless.length)
+          rootsFound = await readRootAuthors(relayRead, replyless, signal, rootFailed);
+        return times;
+      })
+      .then(
+        (times) => {
+          if (signal.aborted) return;
+          for (const [key] of fresh) if (!failed.has(key)) known.add(key);
+          // Failed roots are read again later, with backoff.
+          for (const key of [...failed, ...rootFailed]) read.delete(key);
+          if (!failed.size && !rootFailed.size) failures = 0;
+          else if (retry === undefined) {
+            failures++;
+            retry = setTimeout(() => {
+              retry = undefined;
+              if (!signal.aborted) onTitles();
+            }, retryDelay(failures));
+          }
+          const now = titles.snapshot().titles;
+          for (const [key, pubkey] of rootsFound) if (now?.has(key)) roots.set(key, pubkey);
+          for (const [key, at] of times) {
+            const was = latest.get(key) ?? 0;
+            if (!now?.has(key) || at < was) continue;
+            const found = seen.get(key) ?? new Set<string>();
+            const by = seenAuthors.get(key) ?? new Set<string>();
+            ids.set(key, at > was ? found : new Set([...(ids.get(key) ?? []), ...found]));
+            authors.set(key, at > was ? by : new Set([...(authors.get(key) ?? []), ...by]));
+            latest.set(key, at);
+          }
+        },
+        () => {},
+      )
+      .finally(() => {
+        inflight--;
+        publish();
+      });
   };
   const start = () => {
     started = true;
@@ -381,6 +411,7 @@ function createActivityStore(session: RelaySession): ActivityStore {
     snapshot: () => snapshot,
     settled: () => titlesIn && inflight === 0,
     known: (channelId, rootId) => known.has(activityKey(channelId, rootId)),
+    rootAuthors: () => rootsView,
     subscribe(listener) {
       listeners.add(listener);
       if (!started) start();

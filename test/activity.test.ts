@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
 import type { NostrEvent, RelaySession } from "../src/host.ts";
 import { activityStore, disposeStores, titleStore } from "../src/stores.ts";
-import { activityKey, noteReplies, readActivity } from "../src/titles.ts";
+import { awaitingReview } from "../src/people.ts";
+import { activityKey, noteReplies, readActivity, readRootAuthors } from "../src/titles.ts";
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);
@@ -92,6 +93,123 @@ describe("reply authors", () => {
       assert.deepEqual(store.snapshot().get(activityKey(CH, A))?.authors, [H]);
     } finally {
       disposeStores();
+    }
+  });
+});
+
+describe("root authors", () => {
+  const AGENT = "1".repeat(64);
+  const PERSON = "2".repeat(64);
+  const root = (id: string, pubkey: string, channel = CH): NostrEvent => ({
+    id, pubkey, kind: 9, created_at: 5, content: "", tags: [["h", channel]],
+  });
+
+  it("readRootAuthors reads roots by id per channel and names a failed batch", async () => {
+    const failed = new Set<string>();
+    const warn = mock.method(console, "warn", () => {});
+    try {
+      const found = await readRootAuthors(
+        async (filters) => {
+          const f = filters[0]!;
+          if ((f["#h"] as string[])[0] === "bad") throw new Error("timeout");
+          assert.deepEqual(f.ids, [A, B]);
+          // A wrong-channel or unasked event is ignored.
+          return [root(A, AGENT), root(B, PERSON), root("c".repeat(64), AGENT), root(A, PERSON, "other")];
+        },
+        [
+          { channel: CH, root: A },
+          { channel: CH, root: B },
+          { channel: "bad", root: A },
+        ],
+        new AbortController().signal,
+        failed,
+      );
+      assert.deepEqual(Object.fromEntries(found), {
+        [activityKey(CH, A)]: AGENT,
+        [activityKey(CH, B)]: PERSON,
+      });
+      assert.deepEqual([...failed], [activityKey("bad", A)]);
+    } finally {
+      warn.mock.restore();
+    }
+  });
+
+  it("the store reads root authors only for threads with no replies; agent and human roots", async () => {
+    const C = "c".repeat(64);
+    const rootReads: unknown[] = [];
+    const session = {
+      channels: {
+        list: () => ({ status: "ready", channels: [{ id: CH }] }),
+        ensureList() {},
+        subscribeList: () => () => {},
+      },
+      artifacts: { follow: () => () => {} },
+      subscribeLive: () => () => {},
+      async read(filters: Record<string, unknown>[]) {
+        const f = filters[0]!;
+        if (f.ids) {
+          rootReads.push(f.ids);
+          return [root(A, AGENT), root(B, PERSON)];
+        }
+        return [reply(C, "r1", 50, AGENT)];
+      },
+    } as unknown as RelaySession;
+    try {
+      const titles = titleStore(session);
+      const store = activityStore(session);
+      store.subscribe(() => {});
+      for (const r of [A, B, C])
+        titles.apply(CH, r, { channel: CH, root: r, title: r, revision: r, updatedAt: 10 });
+      for (let i = 0; i < 40; i++) await Promise.resolve();
+      // Each title arrived on its own, so each was read on its own.
+      assert.deepEqual((rootReads as string[][]).flat().sort(), [A, B], "a replied thread's root isn't read");
+      const roots = store.rootAuthors();
+      assert.equal(roots.get(activityKey(CH, A)), AGENT);
+      assert.equal(roots.get(activityKey(CH, B)), PERSON);
+      assert.equal(roots.has(activityKey(CH, C)), false);
+      const isAgent = (p: string) => p === AGENT;
+      assert.equal(awaitingReview([roots.get(activityKey(CH, A))!], "f".repeat(64), isAgent), true);
+      assert.equal(awaitingReview([roots.get(activityKey(CH, B))!], "f".repeat(64), isAgent), false);
+      assert.equal(store.known(CH, A), true);
+    } finally {
+      disposeStores();
+    }
+  });
+
+  it("a failed root read keeps the replies known and reads the root again later", async () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const warn = mock.method(console, "warn", () => {});
+    let rootReads = 0;
+    const session = {
+      channels: {
+        list: () => ({ status: "ready", channels: [{ id: CH }] }),
+        ensureList() {},
+        subscribeList: () => () => {},
+      },
+      artifacts: { follow: () => () => {} },
+      subscribeLive: () => () => {},
+      async read(filters: Record<string, unknown>[]) {
+        if (!filters[0]!.ids) return [];
+        if (rootReads++ === 0) throw new Error("timeout");
+        return [root(A, AGENT)];
+      },
+    } as unknown as RelaySession;
+    try {
+      const titles = titleStore(session);
+      const store = activityStore(session);
+      store.subscribe(() => {});
+      titles.apply(CH, A, { channel: CH, root: A, title: "a", revision: "x", updatedAt: 10 });
+      for (let i = 0; i < 40; i++) await Promise.resolve();
+      assert.equal(store.known(CH, A), true);
+      assert.equal(store.rootAuthors().size, 0);
+      mock.timers.tick(60_000);
+      for (let i = 0; i < 40; i++) await Promise.resolve();
+      assert.equal(rootReads, 2);
+      assert.equal(store.rootAuthors().get(activityKey(CH, A)), AGENT);
+    } finally {
+      disposeStores();
+      warn.mock.restore();
+      mock.timers.reset();
     }
   });
 });
