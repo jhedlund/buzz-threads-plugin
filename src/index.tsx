@@ -12,11 +12,9 @@ import {
 } from "./agent.ts";
 import { disposeBackgroundStores } from "./background.ts";
 import { NameThread, renameThread, TitleChip } from "./channel.tsx";
-import type { Context, RelaySession, SidebarSections } from "./host.ts";
+import type { Context, RelaySession } from "./host.ts";
 import { bindReact, React } from "./react.ts";
 import { THREADS_ICON } from "./icon.ts";
-import { registerThreadsNavigation } from "./navigation.ts";
-import { ThreadsSidebarCard } from "./sidebar.tsx";
 import { disposeMarksStates } from "./marksState.ts";
 import { disposeDirectories, setLocalAgents } from "./people.ts";
 import { disposeStores, titleStore } from "./stores.ts";
@@ -69,17 +67,10 @@ export function apply(ctx: Context) {
   });
   const tabRenames = !!support && (support as { renames?: unknown }).renames === true;
 
-  const pageNavigation = registerThreadsNavigation(ctx.reflect.get<SidebarSections>("sidebarSections"), {
-    id: "threads",
-    title: "Threads",
-    header: false,
-    component: ThreadsSidebarCard({ relay }),
-  });
-
   ctx.pages.register({
     id: "threads",
     title: "Threads",
-    ...pageNavigation,
+    primary: true,
     icon: THREADS_ICON,
     badge: () => <ThreadsBadge relay={relay} />,
     component: () => (
