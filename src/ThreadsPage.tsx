@@ -5,7 +5,7 @@
 import type { Navigation, RelayData, RelaySession } from "./host.ts";
 import { capPinned, isDone, partition, PIN_LIMIT } from "./marks.ts";
 import { markChange } from "./marksState.ts";
-import { type BackgroundMark, countingMarks } from "./background.ts";
+import { anyCounting, type BackgroundMark, countingMarks } from "./background.ts";
 import { watchDrafts } from "./drafts.ts";
 import { awaitingReview } from "./people.ts";
 import { React } from "./react.ts";
@@ -945,7 +945,8 @@ function ThreadsView({
 }
 
 /** The sidebar entry's mark: how many named threads have an agent working,
- * else a dot while one is unread. Live with the page closed. */
+ * still dots while any agent's work runs in the background, and a dot while a
+ * thread is unread. Live with the page closed. */
 export function ThreadsBadge({ relay }: { relay: RelayData }) {
   const connection = useRelay(relay);
   return connection.status === "ready" ? <SessionBadge session={connection.session} /> : null;
@@ -958,25 +959,55 @@ function SessionBadge({ session }: { session: RelaySession }) {
     [titles],
   );
   const { unread, working } = useThreadSignals(session, channels);
+  const directory = useAgentDirectory(session);
+  const background = useBackground(session);
+  const backgroundVersion = background.version();
+  React.useEffect(() => {
+    directory.want(new Set([...background.marks().values()].flatMap((marks) => marks.map((m) => m.agent))));
+  }, [directory, background, backgroundVersion]);
+  const pending = anyCounting(background.marks(), Math.floor(Date.now() / 1000), directory.isAgent);
   if (!titles) return null;
   const busy = [...working.keys()].filter((key) => titles.has(key)).length;
   const unreadThreads = [...unread.keys()].filter((key) => titles.has(key)).length;
   // A busy entry still carries the unread dot: an agent working somewhere is
   // no reason to hide that a thread has a reply waiting.
+  const backgroundDots = pending ? (
+    <span data-background="" aria-hidden="true" style={{ display: "inline-flex", opacity: 0.6 }}>
+      <WorkingDots />
+    </span>
+  ) : null;
+  const backgroundLabel = pending ? ", work running in the background" : "";
+  // Busy dots already say "don't restart yet"; a second, still set beside
+  // them would only blur the count, so background work joins the label.
   if (busy)
     return (
       <span
         className="text-caption"
         role="img"
         aria-label={
-          unreadThreads
+          (unreadThreads
             ? `Agents working in ${busy} named ${busy === 1 ? "thread" : "threads"}, ${unreadThreads} unread`
-            : `Agents working in ${busy} named ${busy === 1 ? "thread" : "threads"}`
+            : `Agents working in ${busy} named ${busy === 1 ? "thread" : "threads"}`) + backgroundLabel
         }
         style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-1)", color: "var(--text-subtle)" }}
       >
         <WorkingDots />
         {busy}
+        {unreadThreads ? <span aria-hidden="true" style={UNREAD_DOT} /> : null}
+      </span>
+    );
+  if (pending)
+    return (
+      <span
+        role="img"
+        aria-label={
+          unreadThreads
+            ? `Work running in the background, ${unreadThreads} unread named ${unreadThreads === 1 ? "thread" : "threads"}`
+            : "Work running in the background"
+        }
+        style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-1)", color: "var(--text-subtle)" }}
+      >
+        {backgroundDots}
         {unreadThreads ? <span aria-hidden="true" style={UNREAD_DOT} /> : null}
       </span>
     );

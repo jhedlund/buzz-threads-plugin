@@ -217,6 +217,17 @@ export function countingMarks(
   return (marks ?? []).filter((m) => isAgent(m.agent) === true && markActive(m, nowSeconds));
 }
 
+/** Whether any thread has a counting mark: background work still pending
+ * somewhere, done threads included. */
+export function anyCounting(
+  marks: ReadonlyMap<string, readonly BackgroundMark[]>,
+  nowSeconds: number,
+  isAgent: (pubkey: string) => boolean | undefined,
+) {
+  for (const list of marks.values()) if (countingMarks(list, nowSeconds, isAgent).length) return true;
+  return false;
+}
+
 export type BackgroundStore = Readonly<{
   /** The newest live mark per thread (activityKey), any agent. */
   marks(): ReadonlyMap<string, readonly BackgroundMark[]>;

@@ -16,8 +16,9 @@ and keeping track of them.
   leaves work running after its turn (a build, CI, a timer) marks the thread
   with `threads_background`; still dots stand in for the arrow until the
   agent clears the mark when that work finishes, or the mark expires
-  (replies and later turns leave it in place). A
-  "Draft" tag marks threads where you've started a reply on this device and
+  (replies and later turns leave it in place); the sidebar badge shows the
+  same still dots while any such work is pending, so you can tell before
+  restarting Buzz. A "Draft" tag marks threads where you've started a reply on this device and
   not sent it.
 - **In the channel:** a thread's name shows under its first message, on the
   same side as its replies, and opens the thread. A pin or check beside it

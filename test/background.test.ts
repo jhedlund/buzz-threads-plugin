@@ -5,6 +5,7 @@ import {
   backgroundRevision,
   readBackground,
   cleanNote,
+  anyCounting,
   countingMarks,
   markActive,
   parseBackground,
@@ -103,6 +104,22 @@ describe("countingMarks", () => {
     assert.deepEqual(found.map((m) => m.agent), [AGENT], "a person's or an unknown author's mark never counts");
     assert.deepEqual(countingMarks([mark(AGENT)], 6000, isAgent), [], "expired");
     assert.deepEqual(countingMarks(undefined, 2000, isAgent), []);
+  });
+});
+
+describe("anyCounting", () => {
+  const mark = (agent: string, until = 5000): BackgroundMark => ({
+    agent, channel: CH, root: ROOT, note: "", at: 1000, until, deleted: false, revision: agent,
+  });
+  const isAgent = (p: string) => (p === AGENT ? true : p === PERSON ? false : undefined);
+  it("finds an agent's active mark on any thread", () => {
+    const marks = new Map([["a", [mark(PERSON)]], ["b", [mark("e".repeat(64)), mark(AGENT)]]]);
+    assert.equal(anyCounting(marks, 2000, isAgent), true);
+  });
+  it("ignores people's, unknown authors' and expired marks, and an empty map", () => {
+    const marks = new Map([["a", [mark(PERSON)]], ["b", [mark("e".repeat(64))]], ["c", [mark(AGENT, 1500)]]]);
+    assert.equal(anyCounting(marks, 2000, isAgent), false);
+    assert.equal(anyCounting(new Map(), 2000, isAgent), false);
   });
 });
 
