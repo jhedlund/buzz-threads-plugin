@@ -4,6 +4,7 @@
 //   key   `buzz-view.v1:` + JSON [scope, "draft:<channel>:thread:<root>[:subthread:<id>]"]
 //   value JSON: a string, or a record with `text`, `document` (an editor
 //         snapshot), `forward`, `chatCards` or `gifs`.
+// Mentions alone (the composer's prefilled reply-to agent) aren't a draft.
 // If a host update changes that format, threads simply show no draft.
 // Attachments-only drafts live elsewhere and aren't seen.
 import { activityKey } from "./titles.ts";
@@ -21,9 +22,8 @@ function documentHasText(node: unknown, depth = 0): boolean {
   if (!node || typeof node !== "object" || depth > 64) return false;
   const record = node as Record<string, unknown>;
   if (typeof record.text === "string" && record.text.trim()) return true;
-  // Tokens (mentions and other inline atoms) carry their text as attrs.source.
-  const attrs = record.attrs as Record<string, unknown> | undefined;
-  if (typeof attrs?.source === "string" && attrs.source.trim()) return true;
+  // Tokens (mentions and other inline atoms) don't count on their own: the
+  // composer prefills the agent you're answering, and that alone isn't a reply.
   const children = Array.isArray(record.content) ? record.content : [];
   return children.some((child) => documentHasText(child, depth + 1));
 }
@@ -38,7 +38,19 @@ export function draftHasContent(value: unknown): boolean {
   if (Array.isArray(record.gifs) && record.gifs.length) return true;
   if (record.document && typeof record.document === "object")
     return documentHasText((record.document as Record<string, unknown>).content);
-  return typeof record.text === "string" && !!record.text.trim();
+  if (typeof record.text !== "string") return false;
+  // Older drafts: drop the addressed recipients' spans, as the host's
+  // addressingOnly does, so a prefilled mention alone isn't a draft.
+  let rest = record.text;
+  const spans = Array.isArray(record.recipients)
+    ? record.recipients.filter(
+        (r): r is { start: number; end: number } =>
+          !!r && typeof r.start === "number" && typeof r.end === "number",
+      )
+    : [];
+  for (const { start, end } of [...spans].sort((a, b) => b.start - a.start))
+    rest = rest.slice(0, start) + rest.slice(end);
+  return !!rest.trim();
 }
 
 /** activityKeys of threads with an unsent reply in `scope`. */

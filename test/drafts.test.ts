@@ -24,13 +24,15 @@ const doc = (text: string) => ({
 });
 
 describe("draftHasContent", () => {
-  it("counts text, a document with text or a mention, and attached cards", () => {
+  it("counts text, a document with text, and attached cards", () => {
     assert.equal(draftHasContent("hi"), true);
     assert.equal(draftHasContent({ text: "hi" }), true);
     assert.equal(draftHasContent(doc("looks good")), true);
+    const mention = { type: "token", attrs: { source: "@Engineer" } };
     assert.equal(
-      draftHasContent({ document: { version: 1, content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "token", attrs: { source: "@Engineer" } }] }] } } }),
+      draftHasContent({ document: { version: 1, content: { type: "doc", content: [{ type: "paragraph", content: [mention, { type: "text", text: " looks good" }] }] } } }),
       true,
+      "a mention plus words is a draft",
     );
     assert.equal(draftHasContent({ forward: { id: "x" } }), true);
     assert.equal(draftHasContent({ gifs: [{}] }), true);
@@ -43,6 +45,20 @@ describe("draftHasContent", () => {
     assert.equal(
       draftHasContent({ document: { version: 1, content: { type: "doc", content: [{ type: "token", attrs: { source: " " } }] } } }),
       false,
+    );
+    assert.equal(
+      draftHasContent({ document: { version: 1, content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "token", attrs: { source: "@Engineer" } }, { type: "text", text: " " }] }] } } }),
+      false,
+      "the prefilled mention alone isn't a draft",
+    );
+    assert.equal(
+      draftHasContent({ text: "@Engineer ", recipients: [{ pubkey: "f".repeat(64), start: 0, end: 9 }] }),
+      false,
+      "nor is an older draft that only addresses someone",
+    );
+    assert.equal(
+      draftHasContent({ text: "@Engineer ship it", recipients: [{ pubkey: "f".repeat(64), start: 0, end: 9 }] }),
+      true,
     );
     assert.equal(draftHasContent(null), false);
     assert.equal(draftHasContent(42), false);
