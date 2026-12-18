@@ -221,8 +221,13 @@ function createTitleStore(session: RelaySession): TitleStore {
 }
 
 /** A titled thread's newest reply second, and the ids of its replies in
- * that second (the frontier a done mark compares). */
-export type Frontier = Readonly<{ at: number; ids: readonly string[] }>;
+ * that second (the frontier a done mark compares). The activity store also
+ * gives those replies' authors; other views of the frontier leave them out. */
+export type Frontier = Readonly<{
+  at: number;
+  ids: readonly string[];
+  authors?: readonly string[];
+}>;
 
 /** The newest of several views of one thread's activity; views of the same
  * second pool their reply ids. */
@@ -261,6 +266,7 @@ function createActivityStore(session: RelaySession): ActivityStore {
   const listeners = new Set<() => void>();
   const latest = new Map<string, number>();
   const ids = new Map<string, ReadonlySet<string>>();
+  const authors = new Map<string, ReadonlySet<string>>();
   const read = new Set<string>();
   /** Roots whose reply read succeeded. */
   const known = new Set<string>();
@@ -273,7 +279,14 @@ function createActivityStore(session: RelaySession): ActivityStore {
   let titlesIn = false;
   const publish = () => {
     snapshot = new Map(
-      [...latest].map(([key, at]) => [key, { at, ids: [...(ids.get(key) ?? [])].sort() }]),
+      [...latest].map(([key, at]) => [
+        key,
+        {
+          at,
+          ids: [...(ids.get(key) ?? [])].sort(),
+          authors: [...(authors.get(key) ?? [])].sort(),
+        },
+      ]),
     );
     for (const listener of [...listeners]) listener();
   };
@@ -289,6 +302,7 @@ function createActivityStore(session: RelaySession): ActivityStore {
       if (!current.has(key)) {
         dropped = latest.delete(key) || dropped;
         ids.delete(key);
+        authors.delete(key);
       }
     for (const key of [...read]) if (!current.has(key)) read.delete(key);
     for (const key of [...known]) if (!current.has(key)) known.delete(key);
@@ -297,6 +311,7 @@ function createActivityStore(session: RelaySession): ActivityStore {
     if (!fresh.length) return;
     for (const [key] of fresh) read.add(key);
     const seen = new Map<string, ReadonlySet<string>>();
+    const seenAuthors = new Map<string, ReadonlySet<string>>();
     const failed = new Set<string>();
     const signal = controller.signal;
     inflight++;
@@ -306,6 +321,7 @@ function createActivityStore(session: RelaySession): ActivityStore {
       signal,
       seen,
       failed,
+      seenAuthors,
     ).then(
       (times) => {
         if (signal.aborted) return;
@@ -325,7 +341,9 @@ function createActivityStore(session: RelaySession): ActivityStore {
           const was = latest.get(key) ?? 0;
           if (!now?.has(key) || at < was) continue;
           const found = seen.get(key) ?? new Set<string>();
+          const by = seenAuthors.get(key) ?? new Set<string>();
           ids.set(key, at > was ? found : new Set([...(ids.get(key) ?? []), ...found]));
+          authors.set(key, at > was ? by : new Set([...(authors.get(key) ?? []), ...by]));
           latest.set(key, at);
         }
       },
@@ -345,7 +363,8 @@ function createActivityStore(session: RelaySession): ActivityStore {
         const current = titles.snapshot().titles;
         if (!current?.size) return;
         const channels = new Set([...current.values()].map((t) => t.channel));
-        if (noteReplies(events, channels, new Set(current.keys()), latest, ids)) publish();
+        if (noteReplies(events, channels, new Set(current.keys()), latest, ids, authors))
+          publish();
       },
       { replay: true },
     );

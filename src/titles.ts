@@ -167,14 +167,16 @@ export async function staleChannels(
 /** Records reply times in place: a titled root (`titled`, keyed by
  * activityKey) keeps its newest reply second in `latest` and, when given,
  * the ids of the replies in that second in `ids` (the activity
- * frontier, which done marks compare). Order-independent. Returns whether a
- * titled row's frontier changed. */
+ * frontier, which done marks compare) and, when given, those replies'
+ * authors in `authors`. Order-independent. Returns whether a titled row's
+ * frontier changed. */
 export function noteReplies(
   events: readonly NostrEvent[],
   channels: ReadonlySet<string>,
   titled: ReadonlySet<string>,
   latest: Map<string, number>,
   ids?: Map<string, ReadonlySet<string>>,
+  authors?: Map<string, ReadonlySet<string>>,
 ) {
   let advanced = false;
   for (const event of events) {
@@ -190,9 +192,14 @@ export function noteReplies(
       if (at > was) {
         latest.set(key, at);
         ids?.set(key, new Set([event.id]));
+        authors?.set(key, new Set([event.pubkey]));
         advanced = true;
       } else if (ids && !ids.get(key)?.has(event.id)) {
         ids.set(key, new Set([...(ids.get(key) ?? []), event.id]));
+        authors?.set(key, new Set([...(authors.get(key) ?? []), event.pubkey]));
+        advanced = true;
+      } else if (authors && !authors.get(key)?.has(event.pubkey)) {
+        authors.set(key, new Set([...(authors.get(key) ?? []), event.pubkey]));
         advanced = true;
       }
     }
@@ -338,6 +345,8 @@ export async function readActivity(
   ids?: Map<string, ReadonlySet<string>>,
   /** Filled with the activityKey of each root whose read failed, when given. */
   failed?: Set<string>,
+  /** Filled with the authors of each root's newest-second replies, when given. */
+  authors?: Map<string, ReadonlySet<string>>,
 ) {
   const latest = new Map<string, number>();
   const roots = new Map<string, string[]>();
@@ -362,6 +371,7 @@ export async function readActivity(
         new Set(batch.map((root) => activityKey(channel, root))),
         latest,
         ids,
+        authors,
       );
       // The limit is shared by the batch: a full page may have cut off every
       // reply of a quieter root. Those are read again on their own; each full

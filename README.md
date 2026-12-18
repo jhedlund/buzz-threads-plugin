@@ -9,7 +9,10 @@ and keeping track of them.
   (and for how long), and pin threads or mark them done. Pinned threads stay
   on top as one-line rows; past ten, the quietest fold behind a "more pinned"
   row, and a pin with unread replies or a working agent always shows. A done
-  thread comes back when something new happens in it.
+  thread comes back when something new happens in it. A reply arrow marks a
+  thread awaiting review: an agent replied and no one has answered since
+  (hidden while the agent is still working, and once the thread is done);
+  the "Awaiting review" toggle narrows the list to just those.
 - **In the channel:** a thread's name shows under its first message, on the
   same side as its replies, and opens the thread. A pin or check beside it
   shows it's pinned or done (a done thread's name is dimmed, and so is its

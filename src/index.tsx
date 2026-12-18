@@ -6,6 +6,7 @@ import { bindReact, React } from "./react.ts";
 import { THREADS_ICON } from "./icon.ts";
 import { ThreadsSidebarCard } from "./sidebar.tsx";
 import { disposeMarksStates } from "./marksState.ts";
+import { disposeDirectories, setLocalAgents } from "./people.ts";
 import { disposeStores, titleStore } from "./stores.ts";
 import { createTitleWake, deliverWake, relayRoot, relayTitleState, WAKE_TEXT } from "./titleWake.ts";
 import { ThreadMarks } from "./threadMarks.tsx";
@@ -23,6 +24,15 @@ export function apply(ctx: Context) {
   // Stores and the scoped stylesheet belong to this revision of the plugin.
   ctx.effect(() => disposeStores);
   ctx.effect(() => disposeMarksStates);
+  ctx.effect(() => disposeDirectories);
+
+  // Agents this app runs count as agents on the Threads page even without
+  // an agent profile.
+  const listAgents = ctx.agents.snapshot?.bind(ctx.agents);
+  if (listAgents) {
+    setLocalAgents(() => listAgents().agents.map((agent) => agent.pubkey));
+    ctx.effect(() => () => setLocalAgents(() => []));
+  }
   ctx.effect(() => {
     const style = document.createElement("style");
     style.dataset.plugin = PLUGIN_ID;

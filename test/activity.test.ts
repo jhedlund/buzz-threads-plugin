@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
 import type { NostrEvent, RelaySession } from "../src/host.ts";
 import { activityStore, disposeStores, titleStore } from "../src/stores.ts";
-import { activityKey, readActivity } from "../src/titles.ts";
+import { activityKey, noteReplies, readActivity } from "../src/titles.ts";
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);
 const CH = "11111111-1111-4111-8111-111111111111";
-const reply = (root: string, id: string, at: number): NostrEvent => ({
-  id, pubkey: "f".repeat(64), kind: 9, created_at: at, content: "", tags: [["h", CH], ["e", root, "", "reply"]],
+const reply = (root: string, id: string, at: number, pubkey = "f".repeat(64)): NostrEvent => ({
+  id, pubkey, kind: 9, created_at: at, content: "", tags: [["h", CH], ["e", root, "", "reply"]],
 });
 
 describe("readActivity", () => {
@@ -30,6 +30,69 @@ describe("readActivity", () => {
     );
     assert.equal(latest.size, 1);
     assert.deepEqual([...failed], [activityKey("bad", B)]);
+  });
+});
+
+describe("reply authors", () => {
+  const H = "1".repeat(64);
+  const G = "2".repeat(64);
+  it("readActivity keeps only the newest second's authors", async () => {
+    const authors = new Map<string, ReadonlySet<string>>();
+    await readActivity(
+      async () => [reply(A, "r1", 40, H), reply(A, "r2", 50, G), reply(A, "r3", 50, G)],
+      [{ channel: CH, root: A, title: "a", revision: "x", updatedAt: 1 }],
+      new AbortController().signal,
+      new Map(),
+      undefined,
+      authors,
+    );
+    assert.deepEqual([...(authors.get(activityKey(CH, A)) ?? [])], [G]);
+  });
+
+  it("noteReplies resets authors when a newer second arrives, pools them within one", () => {
+    const key = activityKey(CH, A);
+    const latest = new Map<string, number>();
+    const ids = new Map<string, ReadonlySet<string>>();
+    const authors = new Map<string, ReadonlySet<string>>();
+    const note = (e: NostrEvent) =>
+      noteReplies([e], new Set([CH]), new Set([key]), latest, ids, authors);
+    note(reply(A, "r1", 50, G));
+    assert.deepEqual([...authors.get(key)!], [G]);
+    note(reply(A, "r2", 60, H));
+    assert.deepEqual([...authors.get(key)!], [H], "a person's newer reply replaces the agent's");
+    note(reply(A, "r3", 60, G));
+    assert.deepEqual([...authors.get(key)!].sort(), [H, G].sort(), "same second pools");
+    assert.equal(note(reply(A, "r0", 40, G)), false, "an older reply changes nothing");
+    assert.deepEqual([...authors.get(key)!].sort(), [H, G].sort());
+  });
+
+  it("the activity store publishes the newest second's authors, live replies included", async () => {
+    let live: ((frame: { events: readonly NostrEvent[] }) => void) | undefined;
+    const session = {
+      channels: {
+        list: () => ({ status: "ready", channels: [{ id: CH }] }),
+        ensureList() {},
+        subscribeList: () => () => {},
+      },
+      artifacts: { follow: () => () => {} },
+      subscribeLive: (listener: typeof live) => {
+        live = listener;
+        return () => {};
+      },
+      read: async () => [reply(A, "r1", 50, G)],
+    } as unknown as RelaySession;
+    try {
+      const titles = titleStore(session);
+      const store = activityStore(session);
+      store.subscribe(() => {});
+      titles.apply(CH, A, { channel: CH, root: A, title: "Q1", revision: "x", updatedAt: 10 });
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      assert.deepEqual(store.snapshot().get(activityKey(CH, A))?.authors, [G]);
+      live!({ events: [reply(A, "r2", 70, H)] });
+      assert.deepEqual(store.snapshot().get(activityKey(CH, A))?.authors, [H]);
+    } finally {
+      disposeStores();
+    }
   });
 });
 

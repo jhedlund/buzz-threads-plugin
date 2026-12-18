@@ -5,6 +5,7 @@
 import type { Navigation, RelayData, RelaySession } from "./host.ts";
 import { capPinned, isDone, partition, PIN_LIMIT } from "./marks.ts";
 import { markChange } from "./marksState.ts";
+import { awaitingReview } from "./people.ts";
 import { React } from "./react.ts";
 import { relativeTime, workingDuration } from "./signals.ts";
 import { ChannelFilter } from "./ChannelFilter.tsx";
@@ -12,6 +13,7 @@ import { readCache, readUi, writeCache, writeUi } from "./cache.ts";
 import { activityStore, type Frontier, newestFrontier, titleStore } from "./stores.ts";
 import { activityKey, normalizeTitle, type Row, threadLink, writeTitle } from "./titles.ts";
 import {
+  AwaitingIcon,
   CaretDownIcon,
   CaretRightIcon,
   CheckCircleFilledIcon,
@@ -27,6 +29,7 @@ import {
   WorkingDots,
   useActivity,
   useActivitySettled,
+  useAgentDirectory,
   useChannelNames,
   useMarks,
   useRelay,
@@ -166,6 +169,50 @@ function TitleField({
   );
 }
 
+/** The "awaiting review" filter: a toggle, accent while on, with how many
+ * threads await review. */
+function AwaitingFilter({
+  on,
+  count,
+  onChange,
+}: {
+  on: boolean;
+  count: number;
+  onChange(on: boolean): void;
+}) {
+  const label = `Awaiting review${count ? ` (${count})` : ""}`;
+  return (
+    <button
+      type="button"
+      className="text-body-sm"
+      aria-pressed={on}
+      title={
+        on
+          ? "Show every thread"
+          : "Show only threads where an agent replied and no one has answered since"
+      }
+      onClick={() => onChange(!on)}
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "var(--space-1)",
+        height: "1.75rem",
+        padding: "0 var(--space-2)",
+        borderRadius: "var(--radius-control, 6px)",
+        border: `1px solid ${on ? "var(--affordance-prominent-mark, #4a8cff)" : "var(--border-color-standard, rgba(127,127,127,.3))"}`,
+        background: on ? "var(--surface-navigation-selected, rgba(127,127,127,.15))" : "transparent",
+        color: on ? "var(--affordance-prominent-mark, #4a8cff)" : "inherit",
+        cursor: "pointer",
+        whiteSpace: "nowrap",
+        flex: "none",
+      }}
+    >
+      <AwaitingIcon size={14} />
+      {label}
+    </button>
+  );
+}
+
 function ThreadsView({
   session,
   viewer,
@@ -205,13 +252,23 @@ function ThreadsView({
   React.useEffect(() => () => clearTimeout(copyTimer.current), []);
   const [showDone, setShowDone] = React.useState(false);
   const [pinsExpanded, setPinsExpanded] = React.useState(() => readUi(scope).pinsExpanded);
-  // Both display choices live in one stored record, so each writer keeps the
-  // other's current value instead of clobbering it.
-  const writePrefs = (next: { pinsExpanded?: boolean; channels?: readonly string[] }) =>
+  const [awaitingOnly, setAwaitingOnly] = React.useState(() => readUi(scope).awaiting);
+  // The display choices live in one stored record, so each writer keeps the
+  // others' current values instead of clobbering them.
+  const writePrefs = (next: {
+    pinsExpanded?: boolean;
+    channels?: readonly string[];
+    awaiting?: boolean;
+  }) =>
     writeUi(scope, {
       pinsExpanded: next.pinsExpanded ?? pinsExpanded,
       channels: next.channels ?? selectedChannels,
+      awaiting: next.awaiting ?? awaitingOnly,
     });
+  const changeAwaiting = (awaiting: boolean) => {
+    setAwaitingOnly(awaiting);
+    writePrefs({ awaiting });
+  };
   const togglePins = () => {
     const next = !pinsExpanded;
     setPinsExpanded(next);
@@ -316,9 +373,38 @@ function ThreadsView({
     }
   };
 
+  const unreadOf = (row: Row) => signals.unread.get(activityKey(row.channel, row.root)) ?? 0;
+  // The replies in a row's newest second count only when that second is a
+  // reply's, not its title's.
+  const idsAt = (row: Row) => {
+    const frontier = frontierOf(row.channel, row.root);
+    return frontier?.at === row.activeAt ? frontier.ids : [];
+  };
+
+  // Awaiting review: the newest reply second holds only agents' replies, as
+  // the activity store saw it (only it knows authors). Unknown while another
+  // source has seen a newer or fuller second than the store has.
+  const directory = useAgentDirectory(session);
+  React.useEffect(() => {
+    directory.want(new Set([...activity.values()].flatMap((f) => f.authors ?? [])));
+  }, [directory, activity]);
+  const awaitingOf = (row: Row) => {
+    const key = activityKey(row.channel, row.root);
+    const seen = activity.get(key);
+    const newest = frontierOf(row.channel, row.root);
+    if (!seen || !newest || seen.at < newest.at) return false;
+    if (seen.at === newest.at && !newest.ids.every((id) => seen.ids.includes(id))) return false;
+    if (signals.working.has(key)) return false;
+    return awaitingReview(seen.authors, viewer, directory.isAgent);
+  };
+
   const chosen = React.useMemo(() => new Set(selectedChannels), [selectedChannels]);
-  const sorted = (rows ?? [])
-    .filter((r) => chosen.size === 0 || chosen.has(r.channel))
+  const inChannels = (rows ?? []).filter((r) => chosen.size === 0 || chosen.has(r.channel));
+  const doneOf = (row: Row) =>
+    !unreadOf(row) && isDone(marks?.done[row.root], row.activeAt, idsAt(row));
+  const awaiting = new Set(inChannels.filter((r) => !doneOf(r) && awaitingOf(r)));
+  const sorted = inChannels
+    .filter((r) => !awaitingOnly || awaiting.has(r))
     .sort((a, b) => b.activeAt - a.activeAt);
   // Channels to choose among: those with threads here now, plus any still
   // filtered-for even though they have none right now, so the choice can be
@@ -327,13 +413,6 @@ function ThreadsView({
     .map((id) => ({ value: id, label: names.get(id) ?? "Conversation" }))
     .sort((a, b) => a.label.localeCompare(b.label));
 
-  const unreadOf = (row: Row) => signals.unread.get(activityKey(row.channel, row.root)) ?? 0;
-  // The replies in a row's newest second count only when that second is a
-  // reply's, not its title's.
-  const idsAt = (row: Row) => {
-    const frontier = frontierOf(row.channel, row.root);
-    return frontier?.at === row.activeAt ? frontier.ids : [];
-  };
   // One tick for the page, only while a working row shows a time.
   const timed = [...signals.working.values()].some((w) => w.startedAt !== undefined);
   const [now, setNow] = React.useState(Date.now);
@@ -389,7 +468,8 @@ function ThreadsView({
   const renderRow = (row: Row, compact = false) => {
     const pinned = !!marks?.pins[row.root];
     const unread = unreadOf(row);
-    const done = !unread && isDone(marks?.done[row.root], row.activeAt, idsAt(row));
+    const done = doneOf(row);
+    const waiting = awaiting.has(row);
     // As in a thread: no done change until this row's replies are read, so a
     // new mark can't miss a reply and a lapsed one isn't cleared blind.
     const repliesRead = activityStore(session).known(row.channel, row.root);
@@ -494,6 +574,24 @@ function ThreadsView({
                 >
                   {row.title}
                 </span>
+                {waiting && (
+                  <span
+                    role="img"
+                    aria-label="Awaiting review: an agent replied and no one has answered since"
+                    title="Awaiting review: an agent replied and no one has answered since"
+                    style={{
+                      flex: "none",
+                      display: "inline-flex",
+                      color: "var(--affordance-prominent-mark, #4a8cff)",
+                      // Auto for the tooltip; a click still opens the thread.
+                      pointerEvents: "auto",
+                      cursor: "pointer",
+                    }}
+                    onClick={() => open(row)}
+                  >
+                    <AwaitingIcon size={14} />
+                  </span>
+                )}
                 {unread > 0 && (
                   <span
                     className="text-caption"
@@ -659,11 +757,16 @@ function ThreadsView({
         onRefresh={refresh}
         filter={
           read && (rows?.length || selectedChannels.length) ? (
-            <ChannelFilter
-              value={selectedChannels}
-              choices={filterChannels}
-              onChange={changeFilter}
-            />
+            <>
+              <ChannelFilter
+                value={selectedChannels}
+                choices={filterChannels}
+                onChange={changeFilter}
+              />
+              {(awaiting.size > 0 || awaitingOnly) && (
+                <AwaitingFilter on={awaitingOnly} count={awaiting.size} onChange={changeAwaiting} />
+              )}
+            </>
           ) : undefined
         }
       />
@@ -695,12 +798,18 @@ function ThreadsView({
             ) : !rows ? null : sorted.length === 0 ? (
               <div style={{ textAlign: "center", padding: "var(--space-panel-inset, 1rem)" }}>
                 <p className="text-body" style={{ margin: 0 }}>
-                  {rows.length ? "No named threads here" : "No named threads"}
+                  {awaitingOnly && inChannels.length
+                    ? "Nothing awaiting review"
+                    : rows.length
+                      ? "No named threads here"
+                      : "No named threads"}
                 </p>
                 <p className="text-body-sm text-subtle">
-                  {rows.length
-                    ? "Choose All channels to see every named thread."
-                    : `Threads appear here once someone names them: ${renameHint}, or ask an agent.`}
+                  {awaitingOnly && inChannels.length
+                    ? "Every thread an agent answered has a reply since, or is done."
+                    : rows.length
+                      ? "Choose All channels to see every named thread."
+                      : `Threads appear here once someone names them: ${renameHint}, or ask an agent.`}
                 </p>
               </div>
             ) : (

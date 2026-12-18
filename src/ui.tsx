@@ -4,6 +4,7 @@ import type { RelayData, RelaySession } from "./host.ts";
 import { React } from "./react.ts";
 import type { Marks } from "./marks.ts";
 import { marksState } from "./marksState.ts";
+import { agentDirectory } from "./people.ts";
 import { activityStore, newestFrontier, titleStore } from "./stores.ts";
 import { activityKey } from "./titles.ts";
 import { latestByThread, workingByThread, unreadByThread, type ThreadWork } from "./signals.ts";
@@ -34,6 +35,13 @@ export function useThreadActivityKnown(session: RelaySession, channelId: string,
   const store = activityStore(session);
   const get = () => store.known(channelId, rootId);
   return React.useSyncExternalStore(store.subscribe, get, get);
+}
+
+/** The session's agent directory; rerenders when an author's answer lands. */
+export function useAgentDirectory(session: RelaySession) {
+  const directory = agentDirectory(session);
+  React.useSyncExternalStore(directory.subscribe, directory.version, directory.version);
+  return directory;
 }
 
 export function useActivitySettled(session: RelaySession) {
@@ -195,6 +203,8 @@ export const LinkIcon = svg([
 ]);
 /** A funnel, for the channel filter when it is narrowing the list. */
 export const FilterIcon = svg(["M4 5h16l-6 8v6l-4-2v-4z"]);
+/** A reply arrow: an agent answered and no person has since. */
+export const AwaitingIcon = svg(["M10 8L5 12l5 4", "M5 12h9a5 5 0 0 1 5 5v1"]);
 
 /** Copies plain text to the clipboard, resolving true on success. Plugins
  * can't reach the host's Tauri clipboard command, so this uses the async
