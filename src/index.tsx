@@ -1,5 +1,16 @@
 // Threads: named threads for Buzz, as an installed plugin.
-import { INSTRUCTIONS, runTitleTool, TOOL_DESCRIPTION, TOOL_NAME, TOOL_SCHEMA } from "./agent.ts";
+import {
+  BACKGROUND_TOOL_DESCRIPTION,
+  BACKGROUND_TOOL_NAME,
+  BACKGROUND_TOOL_SCHEMA,
+  INSTRUCTIONS,
+  runBackgroundTool,
+  runTitleTool,
+  TOOL_DESCRIPTION,
+  TOOL_NAME,
+  TOOL_SCHEMA,
+} from "./agent.ts";
+import { backgroundStore, disposeBackgroundStores } from "./background.ts";
 import { NameThread, renameThread, TitleChip } from "./channel.tsx";
 import type { Context, RelaySession, SidebarSections } from "./host.ts";
 import { bindReact, React } from "./react.ts";
@@ -25,6 +36,28 @@ export function apply(ctx: Context) {
   ctx.effect(() => disposeStores);
   ctx.effect(() => disposeMarksStates);
   ctx.effect(() => disposeDirectories);
+  ctx.effect(() => disposeBackgroundStores);
+
+  // Background marks lapse when their agent starts another turn in the
+  // thread, so turn starts are watched from load, not only while the page is
+  // open.
+  ctx.effect(() => {
+    let session: RelaySession | undefined;
+    let stop: (() => void) | undefined;
+    const follow = () => {
+      const snapshot = relay.snapshot();
+      if (snapshot.status !== "ready" || snapshot.session === session) return;
+      stop?.();
+      session = snapshot.session;
+      stop = backgroundStore(session).subscribe(() => {});
+    };
+    const unsubscribe = relay.subscribe(follow);
+    follow();
+    return () => {
+      unsubscribe();
+      stop?.();
+    };
+  });
 
   // Agents this app runs count as agents on the Threads page even without
   // an agent profile.
@@ -128,6 +161,12 @@ export function apply(ctx: Context) {
     description: TOOL_DESCRIPTION,
     inputSchema: TOOL_SCHEMA,
     call: runTitleTool,
+  });
+  ctx.agents.addTool({
+    name: BACKGROUND_TOOL_NAME,
+    description: BACKGROUND_TOOL_DESCRIPTION,
+    inputSchema: BACKGROUND_TOOL_SCHEMA,
+    call: runBackgroundTool,
   });
   ctx.agents.addInstructions({ id: "name-threads", text: INSTRUCTIONS });
 

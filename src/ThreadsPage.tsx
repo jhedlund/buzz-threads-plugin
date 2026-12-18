@@ -5,6 +5,7 @@
 import type { Navigation, RelayData, RelaySession } from "./host.ts";
 import { capPinned, isDone, partition, PIN_LIMIT } from "./marks.ts";
 import { markChange } from "./marksState.ts";
+import { type BackgroundMark, markActive } from "./background.ts";
 import { awaitingReview } from "./people.ts";
 import { React } from "./react.ts";
 import { relativeTime, workingDuration } from "./signals.ts";
@@ -30,6 +31,7 @@ import {
   useActivity,
   useActivitySettled,
   useAgentDirectory,
+  useBackground,
   useChannelNames,
   useMarks,
   useRelay,
@@ -396,9 +398,21 @@ function ThreadsView({
       ]),
     );
   }, [directory, activity, rootAuthors]);
+  // Agents' own word that work they started here is still running after
+  // their turn ended; it stands in for the review arrow while it lasts.
+  const background = useBackground(session);
+  const backgroundOf = (row: Row): readonly BackgroundMark[] => {
+    const key = activityKey(row.channel, row.root);
+    const marks = background.marks().get(key);
+    if (!marks) return [];
+    const at = Math.floor(Date.now() / 1000);
+    return marks.filter((m) =>
+      markActive(m, at, activity.get(key), background.startedAt(key, m.agent)),
+    );
+  };
   const awaitingOf = (row: Row) => {
     const key = activityKey(row.channel, row.root);
-    if (signals.working.has(key)) return false;
+    if (signals.working.has(key) || backgroundOf(row).length) return false;
     const seen = activity.get(key);
     const newest = frontierOf(row.channel, row.root);
     if (!seen) {
@@ -482,6 +496,14 @@ function ThreadsView({
     const unread = unreadOf(row);
     const done = doneOf(row);
     const waiting = awaiting.has(row);
+    const behind = done || signals.working.has(activityKey(row.channel, row.root)) ? [] : backgroundOf(row);
+    const behindLabel = behind.length
+      ? `Working in the background${behind
+          .map((m) => m.note)
+          .filter(Boolean)
+          .map((note) => `: ${note}`)
+          .join(";")}`
+      : undefined;
     // As in a thread: no done change until this row's replies are read, so a
     // new mark can't miss a reply and a lapsed one isn't cleared blind.
     const repliesRead = activityStore(session).known(row.channel, row.root);
@@ -602,6 +624,26 @@ function ThreadsView({
                     onClick={() => open(row)}
                   >
                     <AwaitingIcon size={14} />
+                  </span>
+                )}
+                {behindLabel && (
+                  <span
+                    role="img"
+                    aria-label={behindLabel}
+                    title={behindLabel}
+                    data-background=""
+                    style={{
+                      flex: "none",
+                      display: "inline-flex",
+                      color: "var(--text-subtle)",
+                      opacity: 0.6,
+                      // Auto for the tooltip; a click still opens the thread.
+                      pointerEvents: "auto",
+                      cursor: "pointer",
+                    }}
+                    onClick={() => open(row)}
+                  >
+                    <WorkingDots />
                   </span>
                 )}
                 {unread > 0 && (

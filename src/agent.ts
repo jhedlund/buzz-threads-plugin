@@ -1,6 +1,15 @@
 // The agents' side: a `threads_title` tool that reads or sets a thread's
 // shared title as the calling agent, and the standing instruction to name
 // threads they are asked into or start.
+import {
+  backgroundId,
+  backgroundRevision,
+  BACKGROUND_TYPE,
+  cleanNote,
+  DEFAULT_HOURS,
+  MAX_HOURS,
+  planBackground,
+} from "./background.ts";
 import type { BuzzClient, NostrEvent, ToolContext } from "./host.ts";
 import {
   ARTIFACT_KIND,
@@ -34,6 +43,7 @@ export const INSTRUCTIONS = [
   "- When you start a new thread yourself (for example, splitting off work), call `threads_title` with `thread` set to the new root message's id, `if_unset: true`, and a 3–7 word title.",
   "Don't rename a thread someone already named unless asked.",
   "- If the Threads plugin wakes you because a thread has no title, name it as above and end the turn without posting.",
+  "Background work: if you end a turn while work you started for a thread keeps running without you (a build, CI, a subagent, a timer or watch you will wake on), call `threads_background` with a short `note` before your last message, so the Threads page doesn't ask for a review of an unfinished answer. When you come back to report the result, call it with `done: true`.",
 ].join("\n");
 
 const HEX = /^[0-9a-f]{64}$/i;
@@ -51,18 +61,12 @@ export function threadRootOf(event: NostrEvent) {
   return (reply ? (root ?? reply) : event.id).toLowerCase();
 }
 
-const failure = (error: unknown) =>
-  (error as { reason?: unknown })?.reason?.toString() ??
-  (error instanceof Error ? error.message : String(error));
-
-/** Reads (no title) or sets the title of the thread `args.thread` belongs
- * to, or the caller's own thread. `if_unset` is a `create` that the relay
- * refuses once any title exists; a cleared title is restored with `prev`,
- * so neither path can overwrite a title set meanwhile. */
-export async function runTitleTool(
+/** The thread `args.thread` belongs to, or the caller's own. */
+export async function resolveThread(
   client: BuzzClient,
   context: ToolContext,
   args: Record<string, unknown>,
+  verb: string,
 ) {
   const given = typeof args.thread === "string" ? args.thread.trim() : "";
   if (given && !HEX.test(given))
@@ -77,13 +81,29 @@ export async function runTitleTool(
   } else {
     if (!context.root || !context.channel)
       throw new Error(
-        "You aren't working in a thread here; pass thread with a message id from the thread to name.",
+        `You aren't working in a thread here; pass thread with a message id from the thread to ${verb}.`,
       );
     channel = context.channel;
     root = context.root.toLowerCase();
   }
   if (!channel) throw new Error("That message isn't in a channel.");
+  return { channel, root };
+}
 
+export const failure = (error: unknown) =>
+  (error as { reason?: unknown })?.reason?.toString() ??
+  (error instanceof Error ? error.message : String(error));
+
+/** Reads (no title) or sets the title of the thread `args.thread` belongs
+ * to, or the caller's own thread. `if_unset` is a `create` that the relay
+ * refuses once any title exists; a cleared title is restored with `prev`,
+ * so neither path can overwrite a title set meanwhile. */
+export async function runTitleTool(
+  client: BuzzClient,
+  context: ToolContext,
+  args: Record<string, unknown>,
+) {
+  const { channel, root } = await resolveThread(client, context, args, "name");
   const d = await threadTitleId(root);
   const readHead = async () => {
     const [found] = await client.query([
@@ -136,5 +156,66 @@ export async function runTitleTool(
     if (isConflict(failure(error)))
       throw new Error("Someone changed the title at the same moment; read it and try again.");
     throw error;
+  }
+}
+
+export const BACKGROUND_TOOL_NAME = "threads_background";
+
+export const BACKGROUND_TOOL_DESCRIPTION =
+  "Marks that work you started for a thread keeps running after your turn ends (a build, CI, a subagent, a timer you'll wake on), so the Threads page shows it as working in the background instead of awaiting review. note: what you're waiting on, one short line. hours: how long the mark may last (default 4, max 24). done: true clears it. thread: any message id in the thread (default: the thread you are working in). The mark also lapses when you start another turn in the thread or someone else replies.";
+
+export const BACKGROUND_TOOL_SCHEMA = {
+  type: "object",
+  properties: {
+    note: { type: "string" },
+    hours: { type: "number" },
+    done: { type: "boolean" },
+    thread: { type: "string" },
+  },
+} as const;
+
+/** Sets or clears the calling agent's background mark on a thread. The
+ * mark's slot is derived from the caller's own key, so it can only write its
+ * own; a lost race re-reads the head once. */
+export async function runBackgroundTool(
+  client: BuzzClient,
+  context: ToolContext,
+  args: Record<string, unknown>,
+) {
+  const done = args.done === true;
+  const note = typeof args.note === "string" ? cleanNote(args.note) : "";
+  if (args.note !== undefined && typeof args.note !== "string")
+    throw new Error("note must be a string.");
+  let hours = DEFAULT_HOURS;
+  if (args.hours !== undefined) {
+    if (typeof args.hours !== "number" || !Number.isFinite(args.hours) || args.hours <= 0)
+      throw new Error("hours must be a positive number.");
+    hours = Math.min(args.hours, MAX_HOURS);
+  }
+  const { channel, root } = await resolveThread(client, context, args, "mark");
+  const d = await backgroundId(client.pubkey, root);
+  const readHead = async () => {
+    const [found] = await client.query([
+      { kinds: [ARTIFACT_KIND], "#h": [channel], "#d": [d], limit: 1, consistency: "strong" },
+    ]);
+    if (!found || tag(found, "d") !== d) return undefined;
+    if (found.pubkey.toLowerCase() !== client.pubkey.toLowerCase() || tag(found, "type") !== BACKGROUND_TYPE)
+      throw new Error("Another record holds this thread's background slot.");
+    return { id: found.id, deleted: tag(found, "op") === "delete" };
+  };
+  for (let attempt = 0; ; attempt++) {
+    const plan = planBackground(await readHead(), done);
+    if (plan.op === "unchanged") return "No background mark to clear.";
+    client.signal?.throwIfAborted();
+    try {
+      await client.publish(
+        await backgroundRevision(client.pubkey, channel, root, plan, note, hours),
+      );
+      return done
+        ? `Cleared the background mark on thread ${root}.`
+        : `Marked thread ${root} as working in the background for up to ${hours} h${note ? `: ${note}` : ""}.`;
+    } catch (error) {
+      if (attempt > 0 || !isConflict(failure(error))) throw error;
+    }
   }
 }

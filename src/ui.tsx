@@ -4,6 +4,7 @@ import type { RelayData, RelaySession } from "./host.ts";
 import { React } from "./react.ts";
 import type { Marks } from "./marks.ts";
 import { marksState } from "./marksState.ts";
+import { backgroundStore } from "./background.ts";
 import { agentDirectory } from "./people.ts";
 import { activityStore, newestFrontier, titleStore } from "./stores.ts";
 import { activityKey } from "./titles.ts";
@@ -35,6 +36,13 @@ export function useThreadActivityKnown(session: RelaySession, channelId: string,
   const store = activityStore(session);
   const get = () => store.known(channelId, rootId);
   return React.useSyncExternalStore(store.subscribe, get, get);
+}
+
+/** The session's background marks and agents' turn starts. */
+export function useBackground(session: RelaySession) {
+  const store = backgroundStore(session);
+  React.useSyncExternalStore(store.subscribe, store.version, store.version);
+  return store;
 }
 
 /** The session's agent directory; rerenders when an author's answer lands. */
@@ -282,6 +290,8 @@ dialog[data-jhedlund-threads]::backdrop { background: rgba(0,0,0,.4); }
 [data-threads-dots] > span:nth-child(3) { animation-delay: .3s; }
 @keyframes jhedlund-threads-dot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { [data-threads-dots] > span { animation: none; opacity: .6; } }
+/* Background work: the same dots, still, so it doesn't read as a live turn. */
+[data-background] [data-threads-dots] > span { animation: none; }
 /* The timeline title chip sits on its message's side, like the host's
    replies row (right under your own messages), with its pin and done toggles
    on the outer side so revealing them never moves the title. */
