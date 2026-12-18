@@ -95,6 +95,17 @@ export function workingByThread(snapshot: AgentActivitySnapshot) {
 }
 
 /** Elapsed working time as the channel's working indicator shows it. */
+/** The sidebar badge's counts: named threads with an agent working and with
+ * unread replies. Zero until titles load, so nothing else waits on them. */
+export function namedCounts(
+  titles: { has(key: string): boolean } | undefined,
+  working: Iterable<string>,
+  unread: Iterable<string>,
+) {
+  const count = (keys: Iterable<string>) => (titles ? [...keys].filter((key) => titles.has(key)).length : 0);
+  return { busy: count(working), unread: count(unread) };
+}
+
 export function workingDuration(startedAt: number, now: number) {
   const seconds = Math.max(0, Math.floor((now - startedAt) / 1000));
   if (seconds < 60) return `${seconds}s`;

@@ -9,7 +9,7 @@ import { anyCounting, type BackgroundMark, countingMarks } from "./background.ts
 import { watchDrafts } from "./drafts.ts";
 import { awaitingReview } from "./people.ts";
 import { React } from "./react.ts";
-import { relativeTime, workingDuration } from "./signals.ts";
+import { namedCounts, relativeTime, workingDuration } from "./signals.ts";
 import { ChannelFilter } from "./ChannelFilter.tsx";
 import { readCache, readUi, writeCache, writeUi } from "./cache.ts";
 import { activityStore, type Frontier, newestFrontier, titleStore } from "./stores.ts";
@@ -966,11 +966,9 @@ function SessionBadge({ session }: { session: RelaySession }) {
     directory.want(new Set([...background.marks().values()].flatMap((marks) => marks.map((m) => m.agent))));
   }, [directory, background, backgroundVersion]);
   const pending = anyCounting(background.marks(), Math.floor(Date.now() / 1000), directory.isAgent);
-  if (!titles) return null;
-  const busy = [...working.keys()].filter((key) => titles.has(key)).length;
-  const unreadThreads = [...unread.keys()].filter((key) => titles.has(key)).length;
-  // A busy entry still carries the unread dot: an agent working somewhere is
-  // no reason to hide that a thread has a reply waiting.
+  // Background marks don't wait on titles: a cold start still shows pending
+  // work while the title read pages.
+  const { busy, unread: unreadThreads } = namedCounts(titles, working.keys(), unread.keys());
   const backgroundDots = pending ? (
     <span data-background="" aria-hidden="true" style={{ display: "inline-flex", opacity: 0.6 }}>
       <WorkingDots />
@@ -978,7 +976,9 @@ function SessionBadge({ session }: { session: RelaySession }) {
   ) : null;
   const backgroundLabel = pending ? ", work running in the background" : "";
   // Busy dots already say "don't restart yet"; a second, still set beside
-  // them would only blur the count, so background work joins the label.
+  // them would only blur the count, so background work joins the label. A
+  // busy entry still carries the unread dot: an agent working somewhere is
+  // no reason to hide that a thread has a reply waiting.
   if (busy)
     return (
       <span

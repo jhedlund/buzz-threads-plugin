@@ -1,11 +1,21 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { relativeTime } from "../src/signals.ts";
+import { namedCounts, relativeTime } from "../src/signals.ts";
 
 // Local midday, clear of time-zone and day-boundary edges.
 const NOW = new Date(2026, 11, 2, 12).getTime();
 const ago = (s: number) => Math.floor(NOW / 1000) - s;
 const at = (y: number, m: number, d: number) => Math.floor(new Date(y, m, d, 12).getTime() / 1000);
+
+describe("namedCounts", () => {
+  it("counts only named threads", () => {
+    const titles = new Set(["a", "b"]);
+    assert.deepEqual(namedCounts(titles, ["a", "x"], ["a", "b", "y"]), { busy: 1, unread: 2 });
+  });
+  it("is zero while titles load, so the badge can still show background work", () => {
+    assert.deepEqual(namedCounts(undefined, ["a"], ["b"]), { busy: 0, unread: 0 });
+  });
+});
 
 describe("relativeTime", () => {
   it("counts up in short units for the first week", () => {
