@@ -15,7 +15,8 @@ and keeping track of them.
   the "Your turn" toggle narrows the list to just those. An agent that
   leaves work running after its turn (a build, CI, a timer) marks the thread
   with `threads_background`; still dots stand in for the arrow until the
-  agent's next turn there, someone else's reply, or the mark's expiry. A
+  agent clears the mark when that work finishes, or the mark expires
+  (replies and later turns leave it in place). A
   "Draft" tag marks threads where you've started a reply on this device and
   not sent it.
 - **In the channel:** a thread's name shows under its first message, on the

@@ -409,13 +409,7 @@ function ThreadsView({
   // their turn ended; it stands in for the review arrow while it lasts.
   const backgroundOf = (row: Row): readonly BackgroundMark[] => {
     const key = activityKey(row.channel, row.root);
-    return countingMarks(
-      background.marks().get(key),
-      Math.floor(Date.now() / 1000),
-      activity.get(key),
-      (agent) => background.startedAt(key, agent),
-      directory.isAgent,
-    );
+    return countingMarks(background.marks().get(key), Math.floor(Date.now() / 1000), directory.isAgent);
   };
   const awaitingOf = (row: Row) => {
     const key = activityKey(row.channel, row.root);

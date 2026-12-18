@@ -10,10 +10,10 @@
 // - tags `h` = channel, `root`, `until` (Unix seconds); `content` = a note.
 // - Finishing is a soft `delete`.
 //
-// A mark counts until it expires, is deleted, someone other than its agent
-// replies after it, or its agent starts another turn in the thread after it
-// (normally the wake when the background work finishes).
-import type { AgentActivitySnapshot, EventTemplate, NostrEvent, RelaySession } from "./host.ts";
+// A mark counts until its agent says the work is done or it expires (at most
+// a day): replies and new turns don't end it, since the work may still be
+// running then.
+import type { EventTemplate, NostrEvent, RelaySession } from "./host.ts";
 import { activityKey, ARTIFACT_KIND, tag, uuidv5 } from "./titles.ts";
 
 export const BACKGROUND_TYPE = "jhedlund.thread-background";
@@ -27,8 +27,6 @@ const BATCH = 100;
 /** Newest heads first, so any live mark (at most a day old) is on this page. */
 const PAGE = 500;
 const RETRY_MS = 30_000;
-/** How long after the connection starts listening its turns are a baseline. */
-export const BASELINE_MS = 10_000;
 
 export const backgroundId = (agent: string, root: string) =>
   uuidv5(BACKGROUND_NAMESPACE, `${BACKGROUND_TYPE}:${agent.toLowerCase()}:${root.toLowerCase()}`);
@@ -124,8 +122,9 @@ export async function backgroundRevision(
       ["op", plan.op],
       ["root", lower],
       ...("prev" in plan ? [["prev", plan.prev]] : []),
-      // The relay requires a nonblank `title` on every artifact revision.
-      ["title", BACKGROUND_TITLE],
+      // The relay requires a nonblank `title` on every live revision, and
+      // none on a delete.
+      ...(plan.op === "delete" ? [] : [["title", BACKGROUND_TITLE]]),
       ...(plan.op === "delete" ? [] : [["until", String(at + Math.round(hours * 3600))]]),
     ],
   };
@@ -200,80 +199,11 @@ async function readBackgroundBatch(
   return [...found.values()];
 }
 
-/** What the store remembers of relay turns between snapshots. */
-export type TurnMemory = {
-  /** `<agent> <turnId>` ever seen, so a turn already known never starts again. */
-  readonly seen: Set<string>;
-  /** Id-less turns (older hosts) working at the last look, by thread and agent. */
-  readonly working: Set<string>;
-};
-
-/** When each agent last started a turn in each thread, in Unix ms, keyed
- * `<activityKey> <agent>`. Local work carries its own start, settled rows
- * too. A relay turn counts as starting at `seenAt` the first time its id is
- * seen working; with no `seenAt` (a baseline look: before the connection
- * listens, or just after, while known turns are still loading) new ids are
- * only remembered, since a running one may be the turn that set a mark.
- * Typing is left out: it has no identity and restarts on reconnect.
- * Updates `starts` and `memory` in place; returns whether any start moved. */
-export function noteTurnStarts(
-  snapshot: AgentActivitySnapshot,
-  starts: Map<string, number>,
-  memory: TurnMemory,
-  seenAt: number | undefined,
-) {
-  const local = new Set<string>();
-  const found = new Map<string, number>();
-  const later = (id: string, at: number) => found.set(id, Math.max(at, found.get(id) ?? -1));
-  for (const row of snapshot.local ?? []) {
-    local.add(`${row.channelId} ${row.agent}`);
-    if (!row.threadRootId || row.startedAt === undefined) continue;
-    later(`${activityKey(row.channelId, row.threadRootId)} ${row.agent.toLowerCase()}`, row.startedAt);
-  }
-  if (snapshot.status === "listening") {
-    const working = new Set<string>();
-    for (const turn of snapshot.turns) {
-      if (!turn.channelId || !turn.threadRootId || local.has(`${turn.channelId} ${turn.agent}`))
-        continue;
-      const id = `${activityKey(turn.channelId, turn.threadRootId)} ${turn.agent.toLowerCase()}`;
-      if (turn.turnId) {
-        // Ids are per agent, as the host keys them.
-        const turnKey = `${turn.agent.toLowerCase()} ${turn.turnId}`;
-        if (memory.seen.has(turnKey)) continue;
-        // Settled turns are remembered too, so a late-loaded one never starts.
-        memory.seen.add(turnKey);
-        if (turn.state === "working" && seenAt !== undefined) later(id, seenAt);
-      } else if (turn.state === "working") {
-        working.add(id);
-        if (!memory.working.has(id) && seenAt !== undefined) later(id, seenAt);
-      }
-    }
-    memory.working.clear();
-    for (const id of working) memory.working.add(id);
-  }
-  let moved = false;
-  for (const [id, start] of found)
-    if (start > (starts.get(id) ?? -1)) {
-      starts.set(id, start);
-      moved = true;
-    }
-  return moved;
-}
-
-/** Whether a mark still counts at `nowSeconds`. `newest` is the thread's
- * newest reply second and its authors; `startedAt` is when its agent last
- * started a turn in the thread (Unix ms). */
-export function markActive(
-  mark: BackgroundMark | undefined,
-  nowSeconds: number,
-  newest: Readonly<{ at: number; authors?: readonly string[] | undefined }> | undefined,
-  startedAt: number | undefined,
-) {
-  if (!mark || mark.deleted || mark.until <= nowSeconds) return false;
-  if (startedAt !== undefined && Math.floor(startedAt / 1000) > mark.at) return false;
-  if (newest && newest.at > mark.at && newest.authors?.some((a) => a.toLowerCase() !== mark.agent))
-    return false;
-  return true;
+/** Whether a mark still counts at `nowSeconds`: until its agent says the
+ * work is done, or it expires. Replies and new turns don't end it, since the
+ * work may still be running then. */
+export function markActive(mark: BackgroundMark | undefined, nowSeconds: number) {
+  return !!mark && !mark.deleted && mark.until > nowSeconds;
 }
 
 /** The marks on one thread that count now: an agent's, and still active.
@@ -282,20 +212,14 @@ export function markActive(
 export function countingMarks(
   marks: readonly BackgroundMark[] | undefined,
   nowSeconds: number,
-  newest: Parameters<typeof markActive>[2],
-  startedAt: (agent: string) => number | undefined,
   isAgent: (pubkey: string) => boolean | undefined,
 ) {
-  return (marks ?? []).filter(
-    (m) => isAgent(m.agent) === true && markActive(m, nowSeconds, newest, startedAt(m.agent)),
-  );
+  return (marks ?? []).filter((m) => isAgent(m.agent) === true && markActive(m, nowSeconds));
 }
 
 export type BackgroundStore = Readonly<{
   /** The newest live mark per thread (activityKey), any agent. */
   marks(): ReadonlyMap<string, readonly BackgroundMark[]>;
-  /** When `agent` last started a turn in the thread, in Unix ms. */
-  startedAt(key: string, agent: string): number | undefined;
   version(): number;
   subscribe(listener: () => void): () => void;
 }>;
@@ -319,8 +243,6 @@ function createBackgroundStore(session: RelaySession): BackgroundStore {
   /** By `d`-equivalent: `<activityKey> <agent>`. */
   const byAgent = new Map<string, BackgroundMark>();
   let view: ReadonlyMap<string, readonly BackgroundMark[]> = new Map();
-  const starts = new Map<string, number>();
-  const memory: TurnMemory = { seen: new Set(), working: new Set() };
   let version = 0;
   let started = false;
   let channelKey: string | undefined;
@@ -401,40 +323,21 @@ function createBackgroundStore(session: RelaySession): BackgroundStore {
     channelKey = key;
     start(ids);
   };
-  // New relay turns count only once the connection has listened for a
-  // while: before that, turns still loading are known ones, not new starts.
-  let listeningSince: number | undefined;
-  const observe = () => {
-    const snapshot = session.agentActivity.snapshot();
-    const now = Date.now();
-    if (snapshot.status !== "listening") listeningSince = undefined;
-    else listeningSince ??= now;
-    const seenAt =
-      listeningSince !== undefined && now - listeningSince >= BASELINE_MS ? now : undefined;
-    if (noteTurnStarts(snapshot, starts, memory, seenAt)) {
-      version++;
-      for (const listener of [...listeners]) listener();
-    }
-  };
   const open = () => {
     started = true;
     session.channels.ensureList();
     const stopList = session.channels.subscribeList(sync);
-    const stopActivity = session.agentActivity.subscribe(observe);
-    observe();
     sync();
     disposers.add(() => {
       listeners.clear();
       clearTimeout(expiry);
       stopList();
-      stopActivity();
       stopRun?.();
     });
   };
 
   return {
     marks: () => view,
-    startedAt: (key, agent) => starts.get(`${key} ${agent.toLowerCase()}`),
     version: () => version,
     subscribe(listener) {
       listeners.add(listener);

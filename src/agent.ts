@@ -43,7 +43,7 @@ export const INSTRUCTIONS = [
   "- When you start a new thread yourself (for example, splitting off work), call `threads_title` with `thread` set to the new root message's id, `if_unset: true`, and a 3–7 word title.",
   "Don't rename a thread someone already named unless asked.",
   "- If the Threads plugin wakes you because a thread has no title, name it as above and end the turn without posting.",
-  "Background work: if you end a turn while work you started for a thread keeps running without you (a build, CI, a subagent, a timer or watch you will wake on), call `threads_background` with a short `note` before your last message, so the Threads page doesn't ask for a review of an unfinished answer. When you come back to report the result, call it with `done: true`.",
+  "Background work: if you end a turn while work you started for a thread keeps running without you (a build, CI, a subagent, a timer or watch you will wake on), call `threads_background` with a short `note` before your last message, so the Threads page doesn't ask for a review of an unfinished answer. The mark stays through replies and later turns until you clear it: call it with `done: true` when that work finishes or is abandoned.",
 ].join("\n");
 
 const HEX = /^[0-9a-f]{64}$/i;
@@ -162,7 +162,7 @@ export async function runTitleTool(
 export const BACKGROUND_TOOL_NAME = "threads_background";
 
 export const BACKGROUND_TOOL_DESCRIPTION =
-  "Marks that work you started for a thread keeps running after your turn ends (a build, CI, a subagent, a timer you'll wake on), so the Threads page shows it as working in the background instead of awaiting review. note: what you're waiting on, one short line. hours: how long the mark may last (default 4, max 24). done: true clears it. thread: any message id in the thread (default: the thread you are working in). The mark also lapses when you start another turn in the thread or someone else replies.";
+  "Marks that work you started for a thread keeps running after your turn ends (a build, CI, a subagent, a timer you'll wake on), so the Threads page shows it as working in the background instead of awaiting review. note: what you're waiting on, one short line. hours: how long the mark may last (default 4, max 24). done: true clears it. thread: any message id in the thread (default: the thread you are working in). The mark stays through replies and later turns until you clear it with done or it expires.";
 
 export const BACKGROUND_TOOL_SCHEMA = {
   type: "object",

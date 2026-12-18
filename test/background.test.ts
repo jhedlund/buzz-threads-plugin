@@ -2,18 +2,16 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { INSTRUCTIONS, runBackgroundTool } from "../src/agent.ts";
 import {
-  BASELINE_MS,
   backgroundRevision,
   readBackground,
   cleanNote,
   countingMarks,
   markActive,
-  noteTurnStarts,
   parseBackground,
   planBackground,
   type BackgroundMark,
 } from "../src/background.ts";
-import type { AgentActivitySnapshot, BuzzClient, EventTemplate, NostrEvent } from "../src/host.ts";
+import type { BuzzClient, EventTemplate, NostrEvent } from "../src/host.ts";
 import { activityKey } from "../src/titles.ts";
 
 const ROOT = "a".repeat(64);
@@ -34,11 +32,14 @@ describe("background records", () => {
     });
   });
 
-  it("carries the nonblank title tag the relay requires on every revision, deletions too", async () => {
-    for (const plan of [{ op: "create" }, { op: "update", prev: "p" }, { op: "delete", prev: "p" }] as const) {
+  it("carries the nonblank title the relay requires on live revisions, and none on a deletion", async () => {
+    for (const plan of [{ op: "create" }, { op: "update", prev: "p" }] as const) {
       const t = await backgroundRevision(AGENT, CH, ROOT, plan, "", 1, NOW);
       assert.ok(t.tags.find((x) => x[0] === "title")?.[1]?.trim(), plan.op);
     }
+    const gone = await backgroundRevision(AGENT, CH, ROOT, { op: "delete", prev: "p" }, "note", 1, NOW);
+    assert.equal(gone.tags.some((x) => x[0] === "title"), false, "the relay rejects a titled delete");
+    assert.equal(gone.content, "", "and one with content");
   });
 
   it("reads a deletion as finished", async () => {
@@ -81,17 +82,14 @@ describe("markActive", () => {
   const mark: BackgroundMark = {
     agent: AGENT, channel: CH, root: ROOT, note: "", at: 1000, until: 5000, deleted: false, revision: "r",
   };
-  it("holds through the agent's own later messages", () => {
-    assert.equal(markActive(mark, 2000, { at: 1001, authors: [AGENT] }, undefined), true);
-    assert.equal(markActive(mark, 2000, undefined, 999_000), true, "the turn that set it started before it");
+  it("holds until it is cleared or expires, whatever happens in the thread", () => {
+    assert.equal(markActive(mark, 2000), true);
+    assert.equal(markActive(mark, 4999), true);
   });
-  it("lapses on expiry, deletion, another author's reply, or the agent's next turn", () => {
-    assert.equal(markActive(mark, 5000, undefined, undefined), false);
-    assert.equal(markActive({ ...mark, deleted: true }, 2000, undefined, undefined), false);
-    assert.equal(markActive(mark, 2000, { at: 1001, authors: [PERSON] }, undefined), false);
-    assert.equal(markActive(mark, 2000, { at: 1000, authors: [PERSON] }, undefined), true, "a reply in the same second isn't after it");
-    assert.equal(markActive(mark, 2000, undefined, 1_001_000), false);
-    assert.equal(markActive(undefined, 2000, undefined, undefined), false);
+  it("lapses on expiry or deletion", () => {
+    assert.equal(markActive(mark, 5000), false);
+    assert.equal(markActive({ ...mark, deleted: true }, 2000), false);
+    assert.equal(markActive(undefined, 2000), false);
   });
 });
 
@@ -101,71 +99,10 @@ describe("countingMarks", () => {
   });
   it("counts only agents' active marks", () => {
     const isAgent = (p: string) => (p === AGENT ? true : p === PERSON ? false : undefined);
-    const found = countingMarks([mark(AGENT), mark(PERSON), mark("e".repeat(64))], 2000, undefined, () => undefined, isAgent);
+    const found = countingMarks([mark(AGENT), mark(PERSON), mark("e".repeat(64))], 2000, isAgent);
     assert.deepEqual(found.map((m) => m.agent), [AGENT], "a person's or an unknown author's mark never counts");
-    assert.deepEqual(countingMarks([mark(AGENT)], 2000, undefined, () => 2_000_000, isAgent), [], "lapsed");
-    assert.deepEqual(countingMarks(undefined, 2000, undefined, () => undefined, isAgent), []);
-  });
-});
-
-describe("noteTurnStarts", () => {
-  const key = `${activityKey(CH, ROOT)} ${AGENT}`;
-  const memory = () => ({ seen: new Set<string>(), working: new Set<string>() });
-  const snapshot = (extra: Partial<AgentActivitySnapshot>): AgentActivitySnapshot => ({
-    status: "listening", turns: [], typing: [], ...extra,
-  });
-  const turn = (turnId: string | undefined, state = "working") => ({
-    agent: AGENT, channelId: CH, threadRootId: ROOT, state, ...(turnId && { turnId }),
-  });
-  it("takes local starts from any local row, settled ones too", () => {
-    const starts = new Map<string, number>();
-    const local = [
-      { agent: AGENT, channelId: CH, threadRootId: ROOT, state: "done", startedAt: 5 },
-      { agent: AGENT, channelId: CH, threadRootId: ROOT, state: "working", startedAt: 9 },
-    ];
-    assert.equal(noteTurnStarts(snapshot({ local }), starts, memory(), 100), true);
-    assert.equal(starts.get(key), 9);
-    assert.equal(noteTurnStarts(snapshot({ local }), starts, memory(), 100), false, "no change, no news");
-  });
-  it("starts a relay turn once, by id, and only after the baseline", () => {
-    const starts = new Map<string, number>();
-    const m = memory();
-    noteTurnStarts(snapshot({ turns: [turn("t1")] }), starts, m, undefined);
-    assert.equal(starts.has(key), false, "running at the baseline: maybe the turn that set the mark");
-    noteTurnStarts(snapshot({ turns: [turn("t1")] }), starts, m, 200);
-    assert.equal(starts.has(key), false, "the same turn never starts later");
-    noteTurnStarts(snapshot({ turns: [turn("t0", "ended")] }), starts, m, 250);
-    noteTurnStarts(snapshot({ turns: [turn("t0", "working")] }), starts, m, 260);
-    assert.equal(starts.has(key), false, "a late-loaded settled turn is known, not new");
-    noteTurnStarts(snapshot({ turns: [turn("t1"), turn("t2")] }), starts, m, 400);
-    assert.equal(starts.get(key), 400, "a new id is a new turn");
-  });
-  it("keys turn ids per agent", () => {
-    const starts = new Map<string, number>();
-    const m = memory();
-    const other = "e".repeat(64);
-    noteTurnStarts(snapshot({ turns: [{ ...turn("t1"), agent: other }] }), starts, m, 100);
-    noteTurnStarts(snapshot({ turns: [turn("t1")] }), starts, m, 200);
-    assert.equal(starts.get(key), 200, "another agent's same id doesn't hide this agent's start");
-  });
-  it("ignores turns while not listening, and typing always", () => {
-    const starts = new Map<string, number>();
-    const m = memory();
-    noteTurnStarts(snapshot({ status: "connecting", turns: [turn("t1")] }), starts, m, 100);
-    assert.equal(m.seen.size, 0);
-    const typing = [{ agent: AGENT, channelId: CH, threadRootId: ROOT, startedAt: 300 }];
-    noteTurnStarts(snapshot({ typing }), starts, m, 300);
-    assert.equal(starts.has(key), false);
-  });
-  it("falls back to working transitions for id-less turns", () => {
-    const starts = new Map<string, number>();
-    const m = memory();
-    noteTurnStarts(snapshot({ turns: [turn(undefined)] }), starts, m, undefined);
-    noteTurnStarts(snapshot({ turns: [turn(undefined)] }), starts, m, 200);
-    assert.equal(starts.has(key), false);
-    noteTurnStarts(snapshot({}), starts, m, 300);
-    noteTurnStarts(snapshot({ turns: [turn(undefined)] }), starts, m, 400);
-    assert.equal(starts.get(key), 400);
+    assert.deepEqual(countingMarks([mark(AGENT)], 6000, isAgent), [], "expired");
+    assert.deepEqual(countingMarks(undefined, 2000, isAgent), []);
   });
 });
 
@@ -244,8 +181,6 @@ describe("background store", () => {
     const { mock } = await import("node:test");
     mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW });
     let live: ((events: readonly NostrEvent[]) => void) | undefined;
-    let activity: AgentActivitySnapshot = { status: "listening", turns: [], typing: [] };
-    const activityListeners = new Set<() => void>();
     const created = signed(await backgroundRevision(AGENT, CH, ROOT, { op: "create" }, "CI", 1, NOW));
     const session = {
       channels: {
@@ -258,10 +193,6 @@ describe("background store", () => {
           live = listener;
           return () => {};
         },
-      },
-      agentActivity: {
-        snapshot: () => activity,
-        subscribe: (l: () => void) => (activityListeners.add(l), () => activityListeners.delete(l)),
       },
       read: async () => [created],
     } as unknown as import("../src/host.ts").RelaySession;
@@ -278,27 +209,6 @@ describe("background store", () => {
       const key = activityKey(CH, ROOT);
       await settled(() => store.marks().has(key));
       assert.equal(store.marks().get(key)?.[0]?.note, "CI");
-      // Another device: connecting, then listening with the turn that set the
-      // mark still running, loading in after the first listening look.
-      activity = { status: "connecting", turns: [], typing: [] };
-      for (const l of activityListeners) l();
-      activity = { status: "listening", turns: [], typing: [] };
-      for (const l of activityListeners) l();
-      mock.timers.tick(2000);
-      activity = { status: "listening", typing: [], turns: [
-        { agent: AGENT, turnId: "setter", channelId: CH, threadRootId: ROOT, state: "working" },
-      ] };
-      for (const l of activityListeners) l();
-      assert.equal(store.startedAt(key, AGENT), undefined, "the running turn is baseline, not a new start");
-      mock.timers.tick(BASELINE_MS);
-      for (const l of activityListeners) l();
-      assert.equal(store.startedAt(key, AGENT), undefined, "and stays known");
-      // The agent's next turn starts: the store notes it.
-      activity = { status: "listening", turns: [], typing: [], local: [
-        { agent: AGENT, channelId: CH, threadRootId: ROOT, state: "working", startedAt: NOW + 60_000 },
-      ] };
-      for (const l of activityListeners) l();
-      assert.equal(store.startedAt(key, AGENT), NOW + 60_000);
       // An older revision arriving late changes nothing; a deletion clears.
       live!([signed(await backgroundRevision(AGENT, CH, ROOT, { op: "create" }, "old", 1, NOW - 5000), AGENT, "old")]);
       await flush();
