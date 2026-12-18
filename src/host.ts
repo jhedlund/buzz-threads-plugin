@@ -80,6 +80,8 @@ export type AgentActivitySnapshot = Readonly<{
   local?: readonly LocalWork[];
   turns: readonly Readonly<{
     agent: string;
+    /** Stable per turn; absent on older hosts. */
+    turnId?: string;
     channelId?: string;
     threadRootId?: string;
     state: string;

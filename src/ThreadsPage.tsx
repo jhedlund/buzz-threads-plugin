@@ -5,7 +5,7 @@
 import type { Navigation, RelayData, RelaySession } from "./host.ts";
 import { capPinned, isDone, partition, PIN_LIMIT } from "./marks.ts";
 import { markChange } from "./marksState.ts";
-import { type BackgroundMark, markActive } from "./background.ts";
+import { type BackgroundMark, countingMarks } from "./background.ts";
 import { awaitingReview } from "./people.ts";
 import { React } from "./react.ts";
 import { relativeTime, workingDuration } from "./signals.ts";
@@ -388,6 +388,8 @@ function ThreadsView({
   // all, an agent wrote the root. Unknown while another source has seen a
   // newer or fuller second than the store has.
   const directory = useAgentDirectory(session);
+  const background = useBackground(session);
+  const backgroundVersion = background.version();
   // The store publishes root authors with each activity snapshot.
   const rootAuthors = activityStore(session).rootAuthors();
   React.useEffect(() => {
@@ -395,19 +397,20 @@ function ThreadsView({
       new Set([
         ...[...activity.values()].flatMap((f) => f.authors ?? []),
         ...rootAuthors.values(),
+        ...[...background.marks().values()].flatMap((marks) => marks.map((m) => m.agent)),
       ]),
     );
-  }, [directory, activity, rootAuthors]);
+  }, [directory, activity, rootAuthors, background, backgroundVersion]);
   // Agents' own word that work they started here is still running after
   // their turn ended; it stands in for the review arrow while it lasts.
-  const background = useBackground(session);
   const backgroundOf = (row: Row): readonly BackgroundMark[] => {
     const key = activityKey(row.channel, row.root);
-    const marks = background.marks().get(key);
-    if (!marks) return [];
-    const at = Math.floor(Date.now() / 1000);
-    return marks.filter((m) =>
-      markActive(m, at, activity.get(key), background.startedAt(key, m.agent)),
+    return countingMarks(
+      background.marks().get(key),
+      Math.floor(Date.now() / 1000),
+      activity.get(key),
+      (agent) => background.startedAt(key, agent),
+      directory.isAgent,
     );
   };
   const awaitingOf = (row: Row) => {

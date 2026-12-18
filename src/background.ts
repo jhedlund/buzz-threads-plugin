@@ -26,6 +26,8 @@ const BATCH = 100;
 /** Newest heads first, so any live mark (at most a day old) is on this page. */
 const PAGE = 500;
 const RETRY_MS = 30_000;
+/** How long after the connection starts listening its turns are a baseline. */
+export const BASELINE_MS = 10_000;
 
 export const backgroundId = (agent: string, root: string) =>
   uuidv5(BACKGROUND_NAMESPACE, `${BACKGROUND_TYPE}:${agent.toLowerCase()}:${root.toLowerCase()}`);
@@ -65,7 +67,8 @@ export async function parseBackground(event: NostrEvent): Promise<BackgroundMark
     root,
     note: cleanNote(event.content),
     at: event.created_at,
-    until: deleted ? 0 : until,
+    // Nothing lasts past the tool's own cap, whatever the record says.
+    until: deleted ? 0 : Math.min(until, event.created_at + MAX_HOURS * 3600),
     deleted,
     revision: event.id,
   };
@@ -125,7 +128,16 @@ export async function backgroundRevision(
   };
 }
 
-/** Current background records in `channels`, newest head per `d`. */
+/** Restarts of one batch's paging before it gives up on that batch. */
+const MAX_RESTARTS = 3;
+/** The relay refuses an artifact read's `offset` above this. */
+const MAX_OFFSET = 10_000;
+
+/** Current background records in `channels` that may still count at
+ * `nowSeconds`. Paged like the title reader: pages overlap by a row, and the
+ * previous page's last row missing from the next means rows moved up past
+ * the boundary, so the batch restarts. Heads come newest first, so paging
+ * stops once a page reaches records older than any mark can last. */
 export async function readBackground(
   read: (
     filters: readonly Record<string, unknown>[],
@@ -133,79 +145,113 @@ export async function readBackground(
   ) => Promise<readonly NostrEvent[]>,
   channels: readonly string[],
   signal: AbortSignal,
+  nowSeconds = Math.floor(Date.now() / 1000),
 ) {
+  const oldest = nowSeconds - MAX_HOURS * 3600;
   const marks: BackgroundMark[] = [];
   for (let at = 0; at < channels.length; at += BATCH) {
     const batch = channels.slice(at, at + BATCH);
-    const events = await read(
-      [
-        {
-          kinds: [ARTIFACT_KIND],
-          "#h": batch,
-          "#type": [BACKGROUND_TYPE],
-          artifact: "current",
-          limit: PAGE,
-        },
-      ],
-      { signal },
-    );
-    for (const event of events) {
-      const mark = await parseBackground(event);
-      if (mark && batch.includes(mark.channel)) marks.push(mark);
-    }
+    marks.push(...(await readBackgroundBatch(read, batch, signal, oldest)));
   }
   return marks;
 }
 
+async function readBackgroundBatch(
+  read: Parameters<typeof readBackground>[0],
+  batch: readonly string[],
+  signal: AbortSignal,
+  oldest: number,
+) {
+  let found = new Map<string, BackgroundMark>();
+  restarts: for (let restart = 0; restart <= MAX_RESTARTS; restart++) {
+    found = new Map();
+    let last: string | undefined;
+    for (let offset = 0; ; offset += PAGE - 1) {
+      const events = await read(
+        [
+          {
+            kinds: [ARTIFACT_KIND],
+            "#h": batch,
+            "#type": [BACKGROUND_TYPE],
+            artifact: "current",
+            limit: PAGE,
+            ...(offset && { offset }),
+          },
+        ],
+        { signal },
+      );
+      if (last !== undefined && !events.some((e) => e.id === last)) continue restarts;
+      for (const event of events) {
+        const mark = await parseBackground(event);
+        if (mark && batch.includes(mark.channel)) found.set(mark.revision, mark);
+      }
+      if (
+        events.length < PAGE ||
+        offset + PAGE - 1 > MAX_OFFSET ||
+        events.every((e) => e.created_at < oldest)
+      )
+        return [...found.values()];
+      last = events.at(-1)?.id;
+    }
+  }
+  return [...found.values()];
+}
+
+/** What the store remembers of relay turns between snapshots. */
+export type TurnMemory = {
+  /** Turn ids ever seen, so a turn already known never starts again. */
+  readonly seen: Set<string>;
+  /** Id-less turns (older hosts) working at the last look, by thread and agent. */
+  readonly working: Set<string>;
+};
+
 /** When each agent last started a turn in each thread, in Unix ms, keyed
- * `<activityKey> <agent>`. Local work carries its start; a relay turn or
- * typing row counts from when it was first seen working, `seenAt`. With no
- * `seenAt` (the first look, when a turn already running may be the one that
- * set a mark), such rows are only noted as working. Updates `starts` and
- * `working` in place; returns whether any start moved. */
+ * `<activityKey> <agent>`. Local work carries its own start, settled rows
+ * too. A relay turn counts as starting at `seenAt` the first time its id is
+ * seen working; with no `seenAt` (a baseline look: before the connection
+ * listens, or just after, while known turns are still loading) new ids are
+ * only remembered, since a running one may be the turn that set a mark.
+ * Typing is left out: it has no identity and restarts on reconnect.
+ * Updates `starts` and `memory` in place; returns whether any start moved. */
 export function noteTurnStarts(
   snapshot: AgentActivitySnapshot,
   starts: Map<string, number>,
-  working: Set<string>,
+  memory: TurnMemory,
   seenAt: number | undefined,
 ) {
-  const current = new Map<string, number | undefined>();
   const local = new Set<string>();
-  const localStarts = new Map<string, number>();
+  const found = new Map<string, number>();
+  const later = (id: string, at: number) => found.set(id, Math.max(at, found.get(id) ?? -1));
   for (const row of snapshot.local ?? []) {
     local.add(`${row.channelId} ${row.agent}`);
-    // Settled local rows count too: their starts say a turn ran here even
-    // when nothing watched it run.
     if (!row.threadRootId || row.startedAt === undefined) continue;
-    const id = `${activityKey(row.channelId, row.threadRootId)} ${row.agent.toLowerCase()}`;
-    localStarts.set(id, Math.max(row.startedAt, localStarts.get(id) ?? -1));
+    later(`${activityKey(row.channelId, row.threadRootId)} ${row.agent.toLowerCase()}`, row.startedAt);
   }
   if (snapshot.status === "listening") {
-    const remote = [
-      ...snapshot.turns.filter((t) => t.state === "working"),
-      ...snapshot.typing,
-    ];
-    for (const row of remote)
-      if (row.channelId && row.threadRootId && !local.has(`${row.channelId} ${row.agent}`)) {
-        const id = `${activityKey(row.channelId, row.threadRootId)} ${row.agent.toLowerCase()}`;
-        if (!current.has(id)) current.set(id, undefined);
+    const working = new Set<string>();
+    for (const turn of snapshot.turns) {
+      if (!turn.channelId || !turn.threadRootId || local.has(`${turn.channelId} ${turn.agent}`))
+        continue;
+      const id = `${activityKey(turn.channelId, turn.threadRootId)} ${turn.agent.toLowerCase()}`;
+      if (turn.turnId) {
+        if (memory.seen.has(turn.turnId)) continue;
+        // Settled turns are remembered too, so a late-loaded one never starts.
+        memory.seen.add(turn.turnId);
+        if (turn.state === "working" && seenAt !== undefined) later(id, seenAt);
+      } else if (turn.state === "working") {
+        working.add(id);
+        if (!memory.working.has(id) && seenAt !== undefined) later(id, seenAt);
       }
+    }
+    memory.working.clear();
+    for (const id of working) memory.working.add(id);
   }
   let moved = false;
-  for (const [id, start] of localStarts)
+  for (const [id, start] of found)
     if (start > (starts.get(id) ?? -1)) {
       starts.set(id, start);
       moved = true;
     }
-  for (const [id, startedAt] of current) {
-    const start = startedAt ?? (working.has(id) ? undefined : seenAt);
-    if (start !== undefined && start > (starts.get(id) ?? -1)) {
-      starts.set(id, start);
-      moved = true;
-    }
-  }
-  working.clear();
-  for (const id of current.keys()) working.add(id);
   return moved;
 }
 
@@ -223,6 +269,21 @@ export function markActive(
   if (newest && newest.at > mark.at && newest.authors?.some((a) => a.toLowerCase() !== mark.agent))
     return false;
   return true;
+}
+
+/** The marks on one thread that count now: an agent's, and still active.
+ * Anyone can publish a well-formed mark under their own key, so a person's
+ * (or an author not known yet) never hides the review arrow. */
+export function countingMarks(
+  marks: readonly BackgroundMark[] | undefined,
+  nowSeconds: number,
+  newest: Parameters<typeof markActive>[2],
+  startedAt: (agent: string) => number | undefined,
+  isAgent: (pubkey: string) => boolean | undefined,
+) {
+  return (marks ?? []).filter(
+    (m) => isAgent(m.agent) === true && markActive(m, nowSeconds, newest, startedAt(m.agent)),
+  );
 }
 
 export type BackgroundStore = Readonly<{
@@ -254,7 +315,7 @@ function createBackgroundStore(session: RelaySession): BackgroundStore {
   const byAgent = new Map<string, BackgroundMark>();
   let view: ReadonlyMap<string, readonly BackgroundMark[]> = new Map();
   const starts = new Map<string, number>();
-  const working = new Set<string>();
+  const memory: TurnMemory = { seen: new Set(), working: new Set() };
   let version = 0;
   let started = false;
   let channelKey: string | undefined;
@@ -335,11 +396,17 @@ function createBackgroundStore(session: RelaySession): BackgroundStore {
     channelKey = key;
     start(ids);
   };
-  let looked = false;
+  // New relay turns count only once the connection has listened for a
+  // while: before that, turns still loading are known ones, not new starts.
+  let listeningSince: number | undefined;
   const observe = () => {
-    const seenAt = looked ? Date.now() : undefined;
-    looked = true;
-    if (noteTurnStarts(session.agentActivity.snapshot(), starts, working, seenAt)) {
+    const snapshot = session.agentActivity.snapshot();
+    const now = Date.now();
+    if (snapshot.status !== "listening") listeningSince = undefined;
+    else listeningSince ??= now;
+    const seenAt =
+      listeningSince !== undefined && now - listeningSince >= BASELINE_MS ? now : undefined;
+    if (noteTurnStarts(snapshot, starts, memory, seenAt)) {
       version++;
       for (const listener of [...listeners]) listener();
     }
