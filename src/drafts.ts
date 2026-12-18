@@ -22,8 +22,18 @@ function documentHasText(node: unknown, depth = 0): boolean {
   if (!node || typeof node !== "object" || depth > 64) return false;
   const record = node as Record<string, unknown>;
   if (typeof record.text === "string" && record.text.trim()) return true;
-  // Tokens (mentions and other inline atoms) don't count on their own: the
-  // composer prefills the agent you're answering, and that alone isn't a reply.
+  // Atoms carry their text in attrs.source (composer-document.ts). A mention
+  // (a token addressed to a recipient, or one still resolving) doesn't count
+  // on its own: the composer prefills the agent you're answering, and that
+  // alone isn't a reply. Links, other tokens, tables and images do.
+  const attrs = record.attrs as Record<string, unknown> | null | undefined;
+  if (
+    attrs &&
+    typeof attrs.source === "string" &&
+    attrs.source.trim() &&
+    !(record.type === "token" && (attrs.recipient || attrs.pending))
+  )
+    return true;
   const children = Array.isArray(record.content) ? record.content : [];
   return children.some((child) => documentHasText(child, depth + 1));
 }

@@ -28,11 +28,24 @@ describe("draftHasContent", () => {
     assert.equal(draftHasContent("hi"), true);
     assert.equal(draftHasContent({ text: "hi" }), true);
     assert.equal(draftHasContent(doc("looks good")), true);
-    const mention = { type: "token", attrs: { source: "@Engineer" } };
+    const mention = { type: "token", attrs: { source: "@Engineer", recipient: { pubkey: "f".repeat(64) } } };
     assert.equal(
       draftHasContent({ document: { version: 1, content: { type: "doc", content: [{ type: "paragraph", content: [mention, { type: "text", text: " looks good" }] }] } } }),
       true,
       "a mention plus words is a draft",
+    );
+    const para = (node: unknown) => ({ document: { version: 1, content: { type: "doc", content: [{ type: "paragraph", content: [node] }] } } });
+    assert.equal(
+      draftHasContent(para({ type: "token", attrs: { source: "Spec doc", resource: { uri: "https://x", label: "Spec doc" } } })),
+      true,
+      "a link alone is a reply",
+    );
+    assert.equal(draftHasContent(para({ type: "token", attrs: { source: "#general", semantic: { kind: "channel" } } })), true);
+    assert.equal(draftHasContent(para({ type: "markdown_image", attrs: { source: "![x](y)" } })), true);
+    assert.equal(
+      draftHasContent(para({ type: "token", attrs: { source: "@Hon", pending: { id: "1", name: "Honey" } } })),
+      false,
+      "a mention still resolving is a mention",
     );
     assert.equal(draftHasContent({ forward: { id: "x" } }), true);
     assert.equal(draftHasContent({ gifs: [{}] }), true);
@@ -47,7 +60,7 @@ describe("draftHasContent", () => {
       false,
     );
     assert.equal(
-      draftHasContent({ document: { version: 1, content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "token", attrs: { source: "@Engineer" } }, { type: "text", text: " " }] }] } } }),
+      draftHasContent({ document: { version: 1, content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "token", attrs: { source: "@Engineer", recipient: { pubkey: "f".repeat(64) } } }, { type: "text", text: " " }] }] } } }),
       false,
       "the prefilled mention alone isn't a draft",
     );
