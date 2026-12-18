@@ -6,6 +6,7 @@ import type { Navigation, RelayData, RelaySession } from "./host.ts";
 import { capPinned, isDone, partition, PIN_LIMIT } from "./marks.ts";
 import { markChange } from "./marksState.ts";
 import { type BackgroundMark, countingMarks } from "./background.ts";
+import { watchDrafts } from "./drafts.ts";
 import { awaitingReview } from "./people.ts";
 import { React } from "./react.ts";
 import { relativeTime, workingDuration } from "./signals.ts";
@@ -171,8 +172,8 @@ function TitleField({
   );
 }
 
-/** The "awaiting review" filter: a toggle, accent while on, with how many
- * threads await review. */
+/** The "your turn" filter: a toggle, accent while on, with how many threads
+ * have an agent's reply waiting on a person. */
 function AwaitingFilter({
   on,
   count,
@@ -182,7 +183,7 @@ function AwaitingFilter({
   count: number;
   onChange(on: boolean): void;
 }) {
-  const label = `Awaiting review${count ? ` (${count})` : ""}`;
+  const label = `Your turn${count ? ` (${count})` : ""}`;
   return (
     <button
       type="button"
@@ -267,6 +268,9 @@ function ThreadsView({
       channels: next.channels ?? selectedChannels,
       awaiting: next.awaiting ?? awaitingOnly,
     });
+  // Threads with an unsent reply in this device's composer.
+  const [drafts, setDrafts] = React.useState<ReadonlySet<string>>(() => new Set());
+  React.useEffect(() => watchDrafts(scope, setDrafts), [scope]);
   const changeAwaiting = (awaiting: boolean) => {
     setAwaitingOnly(awaiting);
     writePrefs({ awaiting });
@@ -499,6 +503,7 @@ function ThreadsView({
     const unread = unreadOf(row);
     const done = doneOf(row);
     const waiting = awaiting.has(row);
+    const drafted = drafts.has(activityKey(row.channel, row.root));
     const behind = done || signals.working.has(activityKey(row.channel, row.root)) ? [] : backgroundOf(row);
     const behindLabel = behind.length
       ? `Working in the background${behind
@@ -614,8 +619,8 @@ function ThreadsView({
                 {waiting && (
                   <span
                     role="img"
-                    aria-label="Awaiting review: an agent replied and no one has answered since"
-                    title="Awaiting review: an agent replied and no one has answered since"
+                    aria-label="Your turn: an agent replied and no one has answered since"
+                    title="Your turn: an agent replied and no one has answered since"
                     style={{
                       flex: "none",
                       display: "inline-flex",
@@ -627,6 +632,20 @@ function ThreadsView({
                     onClick={() => open(row)}
                   >
                     <AwaitingIcon size={14} />
+                  </span>
+                )}
+                {drafted && (
+                  <span
+                    className="text-caption"
+                    title="You have an unsent reply here"
+                    aria-label="Unsent reply"
+                    style={{
+                      flex: "none",
+                      fontStyle: "italic",
+                      color: "var(--text-subtle)",
+                    }}
+                  >
+                    Draft
                   </span>
                 )}
                 {behindLabel && (
@@ -856,7 +875,7 @@ function ThreadsView({
               <div style={{ textAlign: "center", padding: "var(--space-panel-inset, 1rem)" }}>
                 <p className="text-body" style={{ margin: 0 }}>
                   {awaitingOnly && inChannels.length
-                    ? "Nothing awaiting review"
+                    ? "Nothing waiting on you"
                     : rows.length
                       ? "No named threads here"
                       : "No named threads"}

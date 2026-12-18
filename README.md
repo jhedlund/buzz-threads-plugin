@@ -10,12 +10,14 @@ and keeping track of them.
   on top as one-line rows; past ten, the quietest fold behind a "more pinned"
   row, and a pin with unread replies or a working agent always shows. A done
   thread comes back when something new happens in it. A reply arrow marks a
-  thread awaiting review: an agent replied and no one has answered since
+  thread where it's your turn: an agent replied and no one has answered since
   (hidden while the agent is still working, and once the thread is done);
-  the "Awaiting review" toggle narrows the list to just those. An agent that
+  the "Your turn" toggle narrows the list to just those. An agent that
   leaves work running after its turn (a build, CI, a timer) marks the thread
   with `threads_background`; still dots stand in for the arrow until the
-  agent's next turn there, someone else's reply, or the mark's expiry.
+  agent's next turn there, someone else's reply, or the mark's expiry. A
+  "Draft" tag marks threads where you've started a reply on this device and
+  not sent it.
 - **In the channel:** a thread's name shows under its first message, on the
   same side as its replies, and opens the thread. A pin or check beside it
   shows it's pinned or done (a done thread's name is dimmed, and so is its
