@@ -19,6 +19,7 @@ import { activityKey, ARTIFACT_KIND, tag, uuidv5 } from "./titles.ts";
 export const BACKGROUND_TYPE = "jhedlund.thread-background";
 export const BACKGROUND_NAMESPACE = "c3ce95d1-c476-4fa8-8394-1e8f725efa50";
 export const MAX_NOTE_LENGTH = 200;
+export const BACKGROUND_TITLE = "Working in the background";
 export const DEFAULT_HOURS = 4;
 export const MAX_HOURS = 24;
 /** Channels named by one read; the relay caps artifact predicates at 256. */
@@ -123,6 +124,8 @@ export async function backgroundRevision(
       ["op", plan.op],
       ["root", lower],
       ...("prev" in plan ? [["prev", plan.prev]] : []),
+      // The relay requires a nonblank `title` on every artifact revision.
+      ["title", BACKGROUND_TITLE],
       ...(plan.op === "delete" ? [] : [["until", String(at + Math.round(hours * 3600))]]),
     ],
   };

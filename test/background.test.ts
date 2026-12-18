@@ -34,6 +34,13 @@ describe("background records", () => {
     });
   });
 
+  it("carries the nonblank title tag the relay requires on every revision, deletions too", async () => {
+    for (const plan of [{ op: "create" }, { op: "update", prev: "p" }, { op: "delete", prev: "p" }] as const) {
+      const t = await backgroundRevision(AGENT, CH, ROOT, plan, "", 1, NOW);
+      assert.ok(t.tags.find((x) => x[0] === "title")?.[1]?.trim(), plan.op);
+    }
+  });
+
   it("reads a deletion as finished", async () => {
     const t = await backgroundRevision(AGENT, CH, ROOT, { op: "delete", prev: "rev1" }, "x", 2, NOW);
     assert.equal(t.content, "");
