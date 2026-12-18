@@ -133,6 +133,14 @@ describe("noteTurnStarts", () => {
     noteTurnStarts(snapshot({ turns: [turn("t1"), turn("t2")] }), starts, m, 400);
     assert.equal(starts.get(key), 400, "a new id is a new turn");
   });
+  it("keys turn ids per agent", () => {
+    const starts = new Map<string, number>();
+    const m = memory();
+    const other = "e".repeat(64);
+    noteTurnStarts(snapshot({ turns: [{ ...turn("t1"), agent: other }] }), starts, m, 100);
+    noteTurnStarts(snapshot({ turns: [turn("t1")] }), starts, m, 200);
+    assert.equal(starts.get(key), 200, "another agent's same id doesn't hide this agent's start");
+  });
   it("ignores turns while not listening, and typing always", () => {
     const starts = new Map<string, number>();
     const m = memory();

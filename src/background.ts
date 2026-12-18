@@ -199,7 +199,7 @@ async function readBackgroundBatch(
 
 /** What the store remembers of relay turns between snapshots. */
 export type TurnMemory = {
-  /** Turn ids ever seen, so a turn already known never starts again. */
+  /** `<agent> <turnId>` ever seen, so a turn already known never starts again. */
   readonly seen: Set<string>;
   /** Id-less turns (older hosts) working at the last look, by thread and agent. */
   readonly working: Set<string>;
@@ -234,9 +234,11 @@ export function noteTurnStarts(
         continue;
       const id = `${activityKey(turn.channelId, turn.threadRootId)} ${turn.agent.toLowerCase()}`;
       if (turn.turnId) {
-        if (memory.seen.has(turn.turnId)) continue;
+        // Ids are per agent, as the host keys them.
+        const turnKey = `${turn.agent.toLowerCase()} ${turn.turnId}`;
+        if (memory.seen.has(turnKey)) continue;
         // Settled turns are remembered too, so a late-loaded one never starts.
-        memory.seen.add(turn.turnId);
+        memory.seen.add(turnKey);
         if (turn.state === "working" && seenAt !== undefined) later(id, seenAt);
       } else if (turn.state === "working") {
         working.add(id);
