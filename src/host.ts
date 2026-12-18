@@ -219,6 +219,8 @@ export type Context = Readonly<{
       id: string;
       title: string;
       primary?: boolean;
+      /** Keep the Messages sidebar open while this page is selected. */
+      conversationNavigation?: boolean;
       icon?: string;
       badge?: ReactTypes.ComponentType;
       component: ReactTypes.ComponentType;

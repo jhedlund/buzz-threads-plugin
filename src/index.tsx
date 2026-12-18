@@ -15,6 +15,7 @@ import { NameThread, renameThread, TitleChip } from "./channel.tsx";
 import type { Context, RelaySession, SidebarSections } from "./host.ts";
 import { bindReact, React } from "./react.ts";
 import { THREADS_ICON } from "./icon.ts";
+import { registerThreadsNavigation } from "./navigation.ts";
 import { ThreadsSidebarCard } from "./sidebar.tsx";
 import { disposeMarksStates } from "./marksState.ts";
 import { disposeDirectories, setLocalAgents } from "./people.ts";
@@ -89,10 +90,17 @@ export function apply(ctx: Context) {
   });
   const tabRenames = !!support && (support as { renames?: unknown }).renames === true;
 
+  const pageNavigation = registerThreadsNavigation(ctx.reflect.get<SidebarSections>("sidebarSections"), {
+    id: "threads",
+    title: "Threads",
+    header: false,
+    component: ThreadsSidebarCard({ relay }),
+  });
+
   ctx.pages.register({
     id: "threads",
     title: "Threads",
-    primary: true,
+    ...pageNavigation,
     icon: THREADS_ICON,
     badge: () => <ThreadsBadge relay={relay} />,
     component: () => (
@@ -106,17 +114,6 @@ export function apply(ctx: Context) {
         }
       />
     ),
-  });
-
-  // Pin Threads straight into the Messages sidebar. Newer hosts tuck every
-  // primary plugin page inside a single Plugins card; this gives Threads its
-  // own sidebar row instead. Older hosts without the service keep the page in
-  // their own navigation.
-  ctx.reflect.get<SidebarSections>("sidebarSections")?.registerCard?.({
-    id: "threads",
-    title: "Threads",
-    header: false,
-    component: ThreadsSidebarCard({ relay }),
   });
 
   // Activity owns Mod+Shift+T (its threads filter).
