@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { namedCounts, relativeTime } from "../src/signals.ts";
+import { namedCounts, relativeTime, workingByThread } from "../src/signals.ts";
+import { activityKey } from "../src/titles.ts";
 
 // Local midday, clear of time-zone and day-boundary edges.
 const NOW = new Date(2026, 11, 2, 12).getTime();
@@ -33,5 +34,58 @@ describe("relativeTime", () => {
   it("shows a month and day after a week, with the year only when it differs", () => {
     assert.equal(relativeTime(at(2026, 10, 20), NOW, "en-US"), "Nov 20");
     assert.equal(relativeTime(at(2025, 11, 20), NOW, "en-US"), "Dec 20, 2025");
+  });
+});
+
+describe("workingByThread", () => {
+  const A = "a".repeat(64);
+  const turn = (over: object) => ({ agent: A, channelId: "ch", state: "working", ...over });
+  const roots = (snapshot: Parameters<typeof workingByThread>[0]) =>
+    [...workingByThread(snapshot).keys()].sort();
+
+  it("files a remote turn under the thread its request names", () => {
+    const snapshot = {
+      status: "listening",
+      turns: [turn({ requests: [{ messageId: "m", threadRootId: "r1" }] })],
+      typing: [],
+    };
+    assert.deepEqual(roots(snapshot), [activityKey("ch", "r1")]);
+  });
+
+  it("files a turn under its own root and each request's, once each", () => {
+    const snapshot = {
+      status: "listening",
+      turns: [
+        turn({
+          threadRootId: "r1",
+          requests: [
+            { messageId: "m1", threadRootId: "r1" },
+            { messageId: "m2", threadRootId: "r2" },
+          ],
+        }),
+      ],
+      typing: [],
+    };
+    assert.deepEqual(roots(snapshot), [activityKey("ch", "r1"), activityKey("ch", "r2")].sort());
+    assert.deepEqual(workingByThread(snapshot).get(activityKey("ch", "r1"))?.agents, [A]);
+  });
+
+  it("ignores relay turns until the session is listening, and ended turns", () => {
+    const requests = [{ messageId: "m", threadRootId: "r1" }];
+    assert.deepEqual(roots({ status: "disabled", turns: [turn({ requests })], typing: [] }), []);
+    assert.deepEqual(
+      roots({ status: "listening", turns: [turn({ requests, state: "ended" })], typing: [] }),
+      [],
+    );
+  });
+
+  it("lets a local row decide that agent's state in that channel", () => {
+    const snapshot = {
+      status: "listening",
+      local: [{ agent: A, channelId: "ch", messageId: "m0", threadRootId: "r1", state: "idle" }],
+      turns: [turn({ requests: [{ messageId: "m", threadRootId: "r2" }] })],
+      typing: [],
+    };
+    assert.deepEqual(roots(snapshot), []);
   });
 });

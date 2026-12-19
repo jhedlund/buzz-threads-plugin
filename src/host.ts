@@ -84,6 +84,9 @@ export type AgentActivitySnapshot = Readonly<{
     turnId?: string;
     channelId?: string;
     threadRootId?: string;
+    /** Requests this turn answers; how the host files a turn under a thread
+     * when the turn itself carries no root. */
+    requests?: readonly Readonly<{ messageId: string; threadRootId: string }>[];
     state: string;
   }>[];
   typing: readonly Readonly<{
@@ -137,6 +140,9 @@ export type RelaySession = Readonly<{
   agentActivity: Readonly<{
     snapshot(): AgentActivitySnapshot;
     subscribe(listener: () => void): () => void;
+    /** Demand for relay agent telemetry; without a holder, remote agents'
+     * turns never arrive. Returns the release. */
+    activate?(): () => void;
   }>;
 }>;
 

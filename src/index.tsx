@@ -36,6 +36,27 @@ export function apply(ctx: Context) {
   ctx.effect(() => disposeMarksStates);
   ctx.effect(() => disposeDirectories);
   ctx.effect(() => disposeBackgroundStores);
+  // Remote agents' work reaches the session only while someone holds demand
+  // for relay agent telemetry; hold our own so the working dots don't depend
+  // on the Agent Activity plugin being enabled.
+  ctx.effect(() => {
+    let session: RelaySession | undefined;
+    let release: (() => void) | undefined;
+    const follow = () => {
+      const connection = relay.snapshot();
+      const next = connection.status === "ready" ? connection.session : undefined;
+      if (next === session) return;
+      release?.();
+      session = next;
+      release = next?.agentActivity.activate?.();
+    };
+    const unsubscribe = relay.subscribe(follow);
+    follow();
+    return () => {
+      unsubscribe();
+      release?.();
+    };
+  });
 
   // Agents this app runs count as agents on the Threads page even without
   // an agent profile.

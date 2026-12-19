@@ -78,7 +78,11 @@ export function workingByThread(snapshot: AgentActivitySnapshot) {
         turn.channelId &&
         !local.has(`${turn.channelId} ${turn.agent}`)
       )
-        add(turn.channelId, turn.threadRootId, turn.agent);
+        for (const root of new Set([
+          turn.threadRootId,
+          ...(turn.requests ?? []).map((request) => request.threadRootId),
+        ]))
+          add(turn.channelId, root, turn.agent);
     for (const entry of snapshot.typing)
       if (!local.has(`${entry.channelId} ${entry.agent}`))
         add(entry.channelId, entry.threadRootId, entry.agent, entry.startedAt);
