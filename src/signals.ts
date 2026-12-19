@@ -88,6 +88,7 @@ export function workingByThread(
       add(row.channelId, localRoot(row), row.agent, row.startedAt);
   }
   const decided = new Set<string>();
+  const turnWorking = new Set<string>();
   if (snapshot.status === "listening") {
     for (const turn of snapshot.turns) {
       if (!turn.channelId || local.has(`${turn.channelId} ${turn.agent}`)) continue;
@@ -96,18 +97,25 @@ export function workingByThread(
         ...(turn.requests ?? []).map((request) => request.threadRootId),
       ])) {
         if (!root) continue;
-        decided.add(`${turn.channelId} ${root} ${turn.agent}`);
-        if (turn.state === "working") add(turn.channelId, root, turn.agent);
+        const key = `${turn.channelId} ${root} ${turn.agent}`;
+        decided.add(key);
+        if (turn.state === "working") {
+          turnWorking.add(key);
+          add(turn.channelId, root, turn.agent);
+        }
       }
     }
     // A pulse outlives the turn that sent it; a relay turn already filed
-    // under the thread decides the agent there, as for public pulses.
-    for (const entry of snapshot.typing)
+    // under the thread decides the agent there, as for public pulses. When
+    // that turn is working, the pulse still lends its start time.
+    for (const entry of snapshot.typing) {
+      const key = `${entry.channelId} ${entry.threadRootId} ${entry.agent}`;
       if (
         !local.has(`${entry.channelId} ${entry.agent}`) &&
-        !decided.has(`${entry.channelId} ${entry.threadRootId} ${entry.agent}`)
+        (!decided.has(key) || turnWorking.has(key))
       )
         add(entry.channelId, entry.threadRootId, entry.agent, entry.startedAt);
+    }
   }
   for (const pulse of typing)
     if (

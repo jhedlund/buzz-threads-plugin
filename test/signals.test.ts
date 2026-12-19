@@ -138,5 +138,17 @@ describe("workingByThread", () => {
       // An activity pulse still carries its start where no turn decides.
       assert.equal(working.get(activityKey("ch", "r3"))?.startedAt, 7);
     });
+
+    it("let an activity pulse time a working turn in the same thread", () => {
+      const snapshot = {
+        status: "listening",
+        turns: [turn({ requests: [{ messageId: "m", threadRootId: "r1" }] })],
+        typing: [{ agent: A, channelId: "ch", threadRootId: "r1", startedAt: 7 }],
+      };
+      assert.deepEqual(workingByThread(snapshot).get(activityKey("ch", "r1")), {
+        agents: [A],
+        startedAt: 7,
+      });
+    });
   });
 });
