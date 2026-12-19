@@ -100,8 +100,13 @@ export function workingByThread(
         if (turn.state === "working") add(turn.channelId, root, turn.agent);
       }
     }
+    // A pulse outlives the turn that sent it; a relay turn already filed
+    // under the thread decides the agent there, as for public pulses.
     for (const entry of snapshot.typing)
-      if (!local.has(`${entry.channelId} ${entry.agent}`))
+      if (
+        !local.has(`${entry.channelId} ${entry.agent}`) &&
+        !decided.has(`${entry.channelId} ${entry.threadRootId} ${entry.agent}`)
+      )
         add(entry.channelId, entry.threadRootId, entry.agent, entry.startedAt);
   }
   for (const pulse of typing)

@@ -124,13 +124,19 @@ describe("workingByThread", () => {
       const snapshot = {
         status: "listening",
         turns: [turn({ state: "ended", requests: [{ messageId: "m", threadRootId: "r1" }] })],
-        typing: [],
+        typing: [
+          { agent: A, channelId: "ch", threadRootId: "r1", startedAt: 5 },
+          { agent: A, channelId: "ch", threadRootId: "r3", startedAt: 7 },
+        ],
       };
       const typing = [
         { channelId: "ch", threadRootId: "r1", pubkey: A },
         { channelId: "ch", threadRootId: "r2", pubkey: A },
       ];
-      assert.deepEqual([...workingByThread(snapshot, typing, isAgent).keys()], [activityKey("ch", "r2")]);
+      const working = workingByThread(snapshot, typing, isAgent);
+      assert.deepEqual([...working.keys()].sort(), [activityKey("ch", "r2"), activityKey("ch", "r3")].sort());
+      // An activity pulse still carries its start where no turn decides.
+      assert.equal(working.get(activityKey("ch", "r3"))?.startedAt, 7);
     });
   });
 });
