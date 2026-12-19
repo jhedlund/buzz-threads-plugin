@@ -2128,22 +2128,58 @@ function nr({ onRefresh: e, filter: t }) {
 	}, /* @__PURE__ */ W.createElement($t, null)));
 }
 function rr({ title: e, onDone: t }) {
-	let n = W.useRef(!1), r = (e) => {
+	let n = W.useRef(!1), r = W.useRef(null), i = W.useRef(null), a = (e) => {
 		n.current || (n.current = !0, t(e));
-	};
-	return /* @__PURE__ */ W.createElement("input", {
+	}, o = (e) => e.preventDefault();
+	return /* @__PURE__ */ W.createElement("div", {
+		ref: r,
+		style: {
+			display: "flex",
+			alignItems: "center",
+			gap: "var(--space-1)"
+		},
+		onBlur: (e) => {
+			r.current?.contains(e.relatedTarget) || a(i.current?.value);
+		},
+		onKeyDown: (e) => {
+			e.key === "Escape" && a(void 0);
+		}
+	}, /* @__PURE__ */ W.createElement("input", {
+		ref: i,
 		"aria-label": `Title for ${e}`,
 		defaultValue: e,
 		autoFocus: !0,
 		style: {
-			width: "100%",
+			flex: 1,
+			minWidth: 0,
 			boxSizing: "border-box"
 		},
 		onKeyDown: (e) => {
-			e.key === "Enter" && r(e.currentTarget.value), e.key === "Escape" && r(void 0);
+			e.key === "Enter" && a(e.currentTarget.value);
+		}
+	}), /* @__PURE__ */ W.createElement("button", {
+		type: "button",
+		"data-icon-btn": "",
+		style: {
+			...$,
+			flex: "none"
 		},
-		onBlur: (e) => r(e.currentTarget.value)
-	});
+		"aria-label": "Save title",
+		title: "Save (Enter)",
+		onMouseDown: o,
+		onClick: () => a(i.current?.value)
+	}, /* @__PURE__ */ W.createElement(rn, { size: 18 })), /* @__PURE__ */ W.createElement("button", {
+		type: "button",
+		"data-icon-btn": "",
+		style: {
+			...$,
+			flex: "none"
+		},
+		"aria-label": "Cancel rename",
+		title: "Cancel (Esc)",
+		onMouseDown: o,
+		onClick: () => a(void 0)
+	}, /* @__PURE__ */ W.createElement(nn, { size: 18 })));
 }
 function ir({ on: e, count: t, onChange: n }) {
 	let r = `Your turn${t ? ` (${t})` : ""}`;
