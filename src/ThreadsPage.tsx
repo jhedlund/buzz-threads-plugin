@@ -29,6 +29,7 @@ import {
   PinIcon,
   RefreshIcon,
   WorkingDots,
+  XIcon,
   useActivity,
   useActivitySettled,
   useAgentDirectory,
@@ -143,7 +144,10 @@ function Header({ onRefresh, filter }: { onRefresh?: () => void; filter?: React.
   );
 }
 
-/** Inline rename: Enter or leaving saves (blank clears), Escape cancels. */
+/**
+ * Inline rename: Enter, the check button or leaving saves (blank clears;
+ * an unchanged title writes nothing), Escape or the X button cancels.
+ */
 function TitleField({
   title,
   onDone,
@@ -152,23 +156,59 @@ function TitleField({
   onDone(draft: string | undefined): void;
 }) {
   const done = React.useRef(false);
+  const field = React.useRef<HTMLDivElement>(null);
+  const input = React.useRef<HTMLInputElement>(null);
   const finish = (draft: string | undefined) => {
     if (done.current) return;
     done.current = true;
     onDone(draft);
   };
+  // Pressing a button would blur the input first and save; keep focus put.
+  const keepFocus = (event: React.MouseEvent) => event.preventDefault();
   return (
-    <input
-      aria-label={`Title for ${title}`}
-      defaultValue={title}
-      autoFocus
-      style={{ width: "100%", boxSizing: "border-box" }}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") finish(event.currentTarget.value);
-        if (event.key === "Escape") finish(undefined);
+    <div
+      ref={field}
+      style={{ display: "flex", alignItems: "center", gap: "var(--space-1)" }}
+      onBlur={(event) => {
+        // Tabbing to Save/Cancel stays inside the field.
+        if (field.current?.contains(event.relatedTarget as Node | null)) return;
+        finish(input.current?.value);
       }}
-      onBlur={(event) => finish(event.currentTarget.value)}
-    />
+    >
+      <input
+        ref={input}
+        aria-label={`Title for ${title}`}
+        defaultValue={title}
+        autoFocus
+        style={{ flex: 1, minWidth: 0, boxSizing: "border-box" }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") finish(event.currentTarget.value);
+          if (event.key === "Escape") finish(undefined);
+        }}
+      />
+      <button
+        type="button"
+        data-icon-btn=""
+        style={{ ...iconButton, flex: "none" }}
+        aria-label="Save title"
+        title="Save (Enter)"
+        onMouseDown={keepFocus}
+        onClick={() => finish(input.current?.value)}
+      >
+        <CheckIcon size={18} />
+      </button>
+      <button
+        type="button"
+        data-icon-btn=""
+        style={{ ...iconButton, flex: "none" }}
+        aria-label="Cancel rename"
+        title="Cancel (Esc)"
+        onMouseDown={keepFocus}
+        onClick={() => finish(undefined)}
+      >
+        <XIcon size={18} />
+      </button>
+    </div>
   );
 }
 
