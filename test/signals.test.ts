@@ -88,4 +88,49 @@ describe("workingByThread", () => {
     };
     assert.deepEqual(roots(snapshot), []);
   });
+
+  describe("typing pulses", () => {
+    const H = "b".repeat(64);
+    const isAgent = (pubkey: string) => pubkey === A;
+    const quiet = { status: "disabled", turns: [], typing: [] };
+
+    it("count a known agent's pulse in a thread, never a person's", () => {
+      const typing = [
+        { channelId: "ch", threadRootId: "r1", pubkey: A },
+        { channelId: "ch", threadRootId: "r2", pubkey: H },
+      ];
+      const working = workingByThread(quiet, typing, isAgent);
+      assert.deepEqual([...working.keys()], [activityKey("ch", "r1")]);
+      assert.deepEqual(working.get(activityKey("ch", "r1"))?.agents, [A]);
+    });
+
+    it("count only with a thread root, and only when told who agents are", () => {
+      const typing = [{ channelId: "ch", pubkey: A }];
+      assert.deepEqual([...workingByThread(quiet, typing, isAgent).keys()], []);
+      const threaded = [{ channelId: "ch", threadRootId: "r1", pubkey: A }];
+      assert.deepEqual([...workingByThread(quiet, threaded).keys()], []);
+    });
+
+    it("yield to a local row for that agent in the channel", () => {
+      const snapshot = {
+        ...quiet,
+        local: [{ agent: A, channelId: "ch", messageId: "m0", threadRootId: "r1", state: "idle" }],
+      };
+      const typing = [{ channelId: "ch", threadRootId: "r1", pubkey: A }];
+      assert.deepEqual([...workingByThread(snapshot, typing, isAgent).keys()], []);
+    });
+
+    it("yield to a relay turn that already decides the agent in that thread", () => {
+      const snapshot = {
+        status: "listening",
+        turns: [turn({ state: "ended", requests: [{ messageId: "m", threadRootId: "r1" }] })],
+        typing: [],
+      };
+      const typing = [
+        { channelId: "ch", threadRootId: "r1", pubkey: A },
+        { channelId: "ch", threadRootId: "r2", pubkey: A },
+      ];
+      assert.deepEqual([...workingByThread(snapshot, typing, isAgent).keys()], [activityKey("ch", "r2")]);
+    });
+  });
 });

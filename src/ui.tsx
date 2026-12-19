@@ -112,6 +112,13 @@ const same = (a: ThreadSignals, b: ThreadSignals) =>
   JSON.stringify([[...a.unread], [...a.latest], [...a.working]]) ===
   JSON.stringify([[...b.unread], [...b.latest], [...b.working]]);
 
+const knownAgent = (session: RelaySession) => {
+  const agents = new Set(
+    (session.agentChoices?.snapshot().identities ?? []).map((agent) => agent.pubkey),
+  );
+  return (pubkey: string) => agents.has(pubkey);
+};
+
 /** Unread and working signals for these channels. The snapshot changes only
  * when a signal does, so frequent agent-activity publishes rerender nothing. */
 export function useThreadSignals(session: RelaySession, channelIds: readonly string[]) {
@@ -124,7 +131,11 @@ export function useThreadSignals(session: RelaySession, channelIds: readonly str
       const next = {
         unread: unreadByThread(snapshots),
         latest: latestByThread(snapshots),
-        working: workingByThread(session.agentActivity.snapshot()),
+        working: workingByThread(
+          session.agentActivity.snapshot(),
+          session.typing?.snapshot() ?? [],
+          knownAgent(session),
+        ),
       };
       if (!last || !same(last, next)) last = next;
       return last;
@@ -135,6 +146,8 @@ export function useThreadSignals(session: RelaySession, channelIds: readonly str
         const stops = [
           ...ids.map((id) => session.unread.subscribeActivity(id, listener)),
           session.agentActivity.subscribe(listener),
+          ...(session.typing ? [session.typing.subscribe(listener)] : []),
+          ...(session.agentChoices ? [session.agentChoices.subscribe(listener)] : []),
         ];
         return () => {
           for (const stop of stops) stop();

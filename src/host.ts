@@ -144,6 +144,17 @@ export type RelaySession = Readonly<{
      * turns never arrive. Returns the release. */
     activate?(): () => void;
   }>;
+  /** Public typing pulses, people and agents alike. */
+  typing?: Readonly<{
+    snapshot(): readonly Readonly<{ channelId: string; threadRootId?: string; pubkey: string }>[];
+    subscribe(listener: () => void): () => void;
+  }>;
+  /** The agents this account can see, as the host's thread indicator knows
+   * them. */
+  agentChoices?: Readonly<{
+    snapshot(): Readonly<{ identities: readonly Readonly<{ pubkey: string }>[] }>;
+    subscribe(listener: () => void): () => void;
+  }>;
 }>;
 
 export type RelaySnapshot = Readonly<{

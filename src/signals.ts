@@ -9,6 +9,13 @@ import type {
 } from "./host.ts";
 import { activityKey } from "./titles.ts";
 
+/** One entry of the session's typing store (buzz-app relay/typing.ts). */
+export type TypingPulse = Readonly<{
+  channelId: string;
+  threadRootId?: string;
+  pubkey: string;
+}>;
+
 export type ThreadWork = Readonly<{
   agents: readonly string[];
   /** Earliest known start in ms; absent when only a relay turn shows it. */
@@ -47,8 +54,17 @@ const localRoot = (work: LocalWork) =>
 
 /** Agents working in each thread, by activityKey. Local work wins over the
  * relay's view of the same agent in that channel, as the channel's own
- * indicator rules; work with no thread root belongs to the channel. */
-export function workingByThread(snapshot: AgentActivitySnapshot) {
+ * indicator rules; work with no thread root belongs to the channel.
+ *
+ * `typing` is the session's public typing pulses, which arrive even before
+ * (or without) relay telemetry; as buzz-app's thread indicator does, a pulse
+ * counts only for a known agent (`isAgent`) whose state in that thread no
+ * local row or relay turn already decides. */
+export function workingByThread(
+  snapshot: AgentActivitySnapshot,
+  typing: readonly TypingPulse[] = [],
+  isAgent: (pubkey: string) => boolean = () => false,
+) {
   const work = new Map<string, { agents: Set<string>; startedAt?: number }>();
   const add = (
     channel: string,
@@ -71,22 +87,31 @@ export function workingByThread(snapshot: AgentActivitySnapshot) {
     if (row.state === "waiting" || row.state === "working")
       add(row.channelId, localRoot(row), row.agent, row.startedAt);
   }
+  const decided = new Set<string>();
   if (snapshot.status === "listening") {
-    for (const turn of snapshot.turns)
-      if (
-        turn.state === "working" &&
-        turn.channelId &&
-        !local.has(`${turn.channelId} ${turn.agent}`)
-      )
-        for (const root of new Set([
-          turn.threadRootId,
-          ...(turn.requests ?? []).map((request) => request.threadRootId),
-        ]))
-          add(turn.channelId, root, turn.agent);
+    for (const turn of snapshot.turns) {
+      if (!turn.channelId || local.has(`${turn.channelId} ${turn.agent}`)) continue;
+      for (const root of new Set([
+        turn.threadRootId,
+        ...(turn.requests ?? []).map((request) => request.threadRootId),
+      ])) {
+        if (!root) continue;
+        decided.add(`${turn.channelId} ${root} ${turn.agent}`);
+        if (turn.state === "working") add(turn.channelId, root, turn.agent);
+      }
+    }
     for (const entry of snapshot.typing)
       if (!local.has(`${entry.channelId} ${entry.agent}`))
         add(entry.channelId, entry.threadRootId, entry.agent, entry.startedAt);
   }
+  for (const pulse of typing)
+    if (
+      pulse.threadRootId &&
+      isAgent(pulse.pubkey) &&
+      !local.has(`${pulse.channelId} ${pulse.pubkey}`) &&
+      !decided.has(`${pulse.channelId} ${pulse.threadRootId} ${pulse.pubkey}`)
+    )
+      add(pulse.channelId, pulse.threadRootId, pulse.pubkey);
   return new Map(
     [...work].map(([key, { agents, startedAt }]): [string, ThreadWork] => [
       key,
