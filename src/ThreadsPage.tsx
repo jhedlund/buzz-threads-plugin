@@ -174,6 +174,11 @@ function TitleField({
         if (field.current?.contains(event.relatedTarget as Node | null)) return;
         finish(input.current?.value);
       }}
+      // Escape cancels from the buttons too; Enter stays on the input so it
+      // still activates a focused button.
+      onKeyDown={(event) => {
+        if (event.key === "Escape") finish(undefined);
+      }}
     >
       <input
         ref={input}
@@ -183,7 +188,6 @@ function TitleField({
         style={{ flex: 1, minWidth: 0, boxSizing: "border-box" }}
         onKeyDown={(event) => {
           if (event.key === "Enter") finish(event.currentTarget.value);
-          if (event.key === "Escape") finish(undefined);
         }}
       />
       <button
